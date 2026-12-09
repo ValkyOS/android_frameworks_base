@@ -24,6 +24,8 @@ import android.app.PendingIntent;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Trace;
+import android.os.UserHandle;
+import android.provider.Settings;
 import android.util.Log;
 import android.view.Display;
 import android.view.View;
@@ -259,10 +261,16 @@ public class KeyguardSliceViewController extends ViewController<KeyguardSliceVie
         boolean hasHeader =
                 headerContent != null && !headerContent.getSliceItem().hasHint(HINT_LIST_ITEM);
 
+        boolean customClockEnabled = Settings.Secure.getIntForUser(
+                mView.getContext().getContentResolver(),
+                Settings.Secure.LOCK_SCREEN_CUSTOM_CLOCK_STYLE,
+                0,
+                UserHandle.USER_CURRENT) != 0;
         List<SliceContent> subItems = lc.getRowItems().stream().filter(sliceContent -> {
             String itemUri = sliceContent.getSliceItem().getSlice().getUri().toString();
-            // Filter out the action row
-            return !KeyguardSliceProvider.KEYGUARD_ACTION_URI.equals(itemUri);
+            // Keep the standard date row only when using the standard clock.
+            return !KeyguardSliceProvider.KEYGUARD_ACTION_URI.equals(itemUri)
+                    && !(customClockEnabled && KeyguardSliceProvider.KEYGUARD_DATE_URI.equals(itemUri));
         }).collect(Collectors.toList());
 
 
