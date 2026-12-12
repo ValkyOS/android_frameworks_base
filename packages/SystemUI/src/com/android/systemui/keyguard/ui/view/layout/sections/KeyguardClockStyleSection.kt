@@ -30,6 +30,7 @@ import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.constraintlayout.widget.ConstraintSet
 import com.android.systemui.clocks.ClockStyle
 import com.android.systemui.keyguard.shared.model.KeyguardSection
+import com.android.systemui.keyguard.ui.viewmodel.KeyguardClockViewModel
 import com.android.systemui.res.R
 import com.android.systemui.shared.R as sharedR
 import com.android.systemui.util.settings.SecureSettings
@@ -40,6 +41,7 @@ class KeyguardClockStyleSection
 constructor(
     private val context: Context,
     private val secureSettings: SecureSettings,
+    private val clockViewModel: KeyguardClockViewModel,
 ) : KeyguardSection() {
     
     private var clockStyleView: ClockStyle? = null
@@ -92,6 +94,7 @@ constructor(
                 ConstraintLayout.LayoutParams.MATCH_PARENT,
                 ConstraintLayout.LayoutParams.WRAP_CONTENT
             )
+            setCompact(!clockViewModel.isLargeClockVisible.value)
             visibility = View.VISIBLE
         }
         
@@ -108,7 +111,9 @@ constructor(
     override fun applyConstraints(constraintSet: ConstraintSet) {
         if (!isCustomClockEnabled) return
         
+        clockStyleView?.setCompact(!clockViewModel.isLargeClockVisible.value)
         constraintSet.apply {
+            setVisibility(R.id.clock_ls, View.VISIBLE)
             // Clock positioning - TOP of hierarchy
             connect(R.id.clock_ls, ConstraintSet.START, ConstraintSet.PARENT_ID, ConstraintSet.START)
             connect(R.id.clock_ls, ConstraintSet.END, ConstraintSet.PARENT_ID, ConstraintSet.END)
@@ -122,7 +127,6 @@ constructor(
             setMargin(R.id.clock_ls, ConstraintSet.END, 0)
             setElevation(R.id.clock_ls, 1f)
             
-            // UNIFIED BARRIER - Create barrier in every section that could be last
             createUnifiedBarrierAndNotificationConstraints(constraintSet)
         }
     }

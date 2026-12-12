@@ -85,6 +85,24 @@ class KeyguardClockRepositoryTest : SysuiTestCase() {
     }
 
     @Test
+    fun testSelectedClockSize_customStyleRespectsDynamic() =
+        scope.runTest {
+            fakeSettings.putInt(Settings.Secure.LOCK_SCREEN_CUSTOM_CLOCK_STYLE, 38)
+            fakeSettings.putInt(Settings.Secure.LOCKSCREEN_USE_DOUBLE_LINE_CLOCK, 1)
+            val value = collectLastValue(underTest.selectedClockSize)
+            Truth.assertThat(value()).isEqualTo(ClockSizeSetting.DYNAMIC)
+        }
+
+    @Test
+    fun testSelectedClockSize_customStyleRespectsSmall() =
+        scope.runTest {
+            fakeSettings.putInt(Settings.Secure.LOCK_SCREEN_CUSTOM_CLOCK_STYLE, 38)
+            fakeSettings.putInt(Settings.Secure.LOCKSCREEN_USE_DOUBLE_LINE_CLOCK, 0)
+            val value = collectLastValue(underTest.selectedClockSize)
+            Truth.assertThat(value()).isEqualTo(ClockSizeSetting.SMALL)
+        }
+
+    @Test
     fun testSelectedClockSize_small() =
         scope.runTest {
             fakeSettings.putInt(Settings.Secure.LOCKSCREEN_USE_DOUBLE_LINE_CLOCK, 0)

@@ -32,6 +32,7 @@ import com.android.systemui.Dependency
 import com.android.systemui.plugins.statusbar.StatusBarStateController
 import com.android.systemui.res.R
 import com.android.systemui.tuner.TunerService
+import kotlin.math.ceil
 
 class ClockStyle @JvmOverloads constructor(
     context: Context,
@@ -57,6 +58,7 @@ class ClockStyle @JvmOverloads constructor(
     private var clockOpacity = DEFAULT_OPACITY
     private var clockFrameMarginTop = DEFAULT_MARGIN_TOP
     private var clockSizeScale = DEFAULT_CLOCK_SIZE
+    private var compact = false
     private var aodAnimEnabled = true
 
     private var lastUpdateTimeMillis = 0L
@@ -348,7 +350,6 @@ class ClockStyle @JvmOverloads constructor(
         }
 
         forceTimeUpdate()
-        visibility = if (clockStyle != 0) View.VISIBLE else View.GONE
         if (isDozing && clockStyle != 0) startAodTick()
     }
 
@@ -445,6 +446,39 @@ class ClockStyle @JvmOverloads constructor(
         }
     }
 
+    fun setCompact(value: Boolean) {
+        if (compact == value) return
+        compact = value
+        requestLayout()
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        val frame = clockContainer ?: return
+        val clock = currentClockView ?: return
+        // Include overflow from the user's clock-size setting in the reserved height.
+        val contentHeight = maxOf(
+            frame.measuredHeight.toFloat(),
+            frame.measuredHeight - clock.measuredHeight + clock.measuredHeight * getScaleFactor(),
+        )
+        val scale = if (compact && contentHeight > 0f) {
+            minOf(0.5f, 140f * resources.displayMetrics.density / contentHeight)
+        } else {
+            1f
+        }
+        frame.pivotX = frame.measuredWidth / 2f
+        frame.pivotY = 0f
+        frame.scaleX = scale
+        frame.scaleY = scale
+
+        val margins = frame.layoutParams as? ViewGroup.MarginLayoutParams
+        val height = ceil(
+            paddingTop + paddingBottom + (margins?.topMargin ?: 0) +
+                (margins?.bottomMargin ?: 0) + contentHeight * scale
+        ).toInt()
+        setMeasuredDimension(measuredWidth, resolveSize(height, heightMeasureSpec))
+    }
+
     private fun getScaleFactor(): Float =
         clockSizeScale.coerceIn(MIN_CLOCK_SIZE, MAX_CLOCK_SIZE) / 100f
 
@@ -456,6 +490,7 @@ class ClockStyle @JvmOverloads constructor(
         view.pivotX = view.width / 2f
         view.pivotY = 0f
         disableClippingOnParents(view)
+        requestLayout()
     }
 
     private fun applyClockScaleAfterLayout(view: View) {

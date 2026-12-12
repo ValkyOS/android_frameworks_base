@@ -79,6 +79,26 @@ class KeyguardClockViewBinderTest : SysuiTestCase() {
     }
 
     @Test
+    fun addClockViews_customStyleDoesNotAttachStandardClocks() {
+        setupNonWeatherClock()
+        KeyguardClockViewBinder.addClockViews(clock, rootView, isCustomClockEnabled = true)
+        verify(rootView, never()).addView(smallClockView)
+        verify(rootView, never()).addView(largeClockView)
+    }
+
+    @Test
+    fun addClockViews_customStyleRemovesAttachedStandardClocks() {
+        setupNonWeatherClock()
+        whenever(smallClockView.parent).thenReturn(rootView)
+        whenever(largeClockView.parent).thenReturn(rootView)
+        KeyguardClockViewBinder.addClockViews(clock, rootView, isCustomClockEnabled = true)
+        verify(rootView).removeView(smallClockView)
+        verify(rootView).removeView(largeClockView)
+        verify(rootView, never()).addView(smallClockView)
+        verify(rootView, never()).addView(largeClockView)
+    }
+
+    @Test
     fun addClockViewsToBurnInLayer_LargeWeatherClock() {
         setupWeatherClock()
         KeyguardClockViewBinder.updateBurnInLayer(rootView, clockViewModel, ClockSize.LARGE)

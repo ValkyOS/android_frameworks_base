@@ -102,7 +102,6 @@ object KeyguardClockViewBinder {
                                     keyguardRootView,
                                     viewModel,
                                     viewModel.clockSize.value,
-                                    isCustomClockEnabled,
                                 )
                                 applyConstraints(clockSection, keyguardRootView, true)
                                 currentClock?.apply { eventListeners.fire { onChangeComplete() } }
@@ -115,13 +114,7 @@ object KeyguardClockViewBinder {
 
                     launch {
                         viewModel.clockSize.collect { clockSize ->
-                            val isCustomClockEnabled = Settings.Secure.getIntForUser(
-                                keyguardRootView.context.contentResolver,
-                                Settings.Secure.LOCK_SCREEN_CUSTOM_CLOCK_STYLE,
-                                0,
-                                UserHandle.USER_CURRENT
-                            ) != 0
-                            updateBurnInLayer(keyguardRootView, viewModel, clockSize, isCustomClockEnabled)
+                            updateBurnInLayer(keyguardRootView, viewModel, clockSize)
                             blueprintInteractor.refreshBlueprint(Type.ClockSize)
                         }
                     }
@@ -226,10 +219,7 @@ object KeyguardClockViewBinder {
         keyguardRootView: ConstraintLayout,
         viewModel: KeyguardClockViewModel,
         clockSize: ClockSize,
-        isCustomClockEnabled: Boolean,
     ) {
-        if (isCustomClockEnabled) return
-
         val burnInLayer = viewModel.burnInLayer
         val clockController = viewModel.currentClock.value
         // Large clocks won't be added to or removed from burn in layer
@@ -266,7 +256,7 @@ object KeyguardClockViewBinder {
     fun addClockViews(
         clockController: ClockController?,
         rootView: ConstraintLayout,
-        isCustomClockEnabled: Boolean,
+        isCustomClockEnabled: Boolean = false,
     ) {
         // We'll collect the same clock when exiting wallpaper picker without changing clock
         // so we need to remove clock views from parent before addView again
