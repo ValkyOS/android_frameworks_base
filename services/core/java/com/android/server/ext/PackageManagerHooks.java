@@ -73,6 +73,8 @@ public final class PackageManagerHooks {
 
             var b = new Bundle();
             b.putParcelable(AppBindArgs.KEY_GOS_PACKAGE_STATE, gosPs);
+            b.putStringArray(AppBindArgs.KEY_SYSTEM_IDMAP_PATHS,
+                    android.content.res.AssetManager.systemIdmapPaths_);
             return b;
         } catch (RuntimeException e) {
             Slog.e(TAG, "unable to obtain AppBindArgs for " + packageName, e);

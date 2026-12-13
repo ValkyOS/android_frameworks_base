@@ -40,6 +40,7 @@ import android.os.Trace;
 import android.provider.DeviceConfig;
 import android.system.ErrnoException;
 import android.system.Os;
+import android.util.DisplayMetrics;
 import android.util.Log;
 
 import com.android.internal.compat.IPlatformCompat;
@@ -373,16 +374,18 @@ public final class Zygote {
      * @return 0 if this is the child, pid of the child
      * if this is the parent, or -1 on error.
      */
-    static int forkAndSpecialize(int uid, int gid, int[] gids, int runtimeFlags,
+    static int forkAndSpecialize(ZygoteExtraArgs extraArgs, int uid, int gid, int[] gids, int runtimeFlags,
             int[][] rlimits, int mountExternal, String seInfo, String niceName, int[] fdsToClose,
             int[] fdsToIgnore, boolean startChildZygote, String instructionSet, String appDataDir,
             boolean isTopApp, String[] pkgDataInfoList, String[] allowlistedDataInfoList,
             boolean bindMountAppDataDirs, boolean bindMountAppStorageDirs,
             boolean bindMountSyspropOverrides) {
+        // preFork is needed in exec spawned processes too since it switches the process into
+        // single-threaded mode which is required for changing the SELinux context
         ZygoteHooks.preFork();
 
         boolean useFifoUi = SystemProperties.getInt("sys.use_fifo_ui", 0) == 1;
-        int pid = nativeForkAndSpecialize(
+        int pid = nativeForkAndSpecialize(extraArgs.makeJniLongArray(),
                 uid, gid, gids, runtimeFlags, rlimits, mountExternal, seInfo, niceName, fdsToClose,
                 fdsToIgnore, startChildZygote, instructionSet, appDataDir, isTopApp, useFifoUi,
                 pkgDataInfoList, allowlistedDataInfoList, bindMountAppDataDirs,
@@ -404,7 +407,9 @@ public final class Zygote {
         return pid;
     }
 
-    private static native int nativeForkAndSpecialize(int uid, int gid, int[] gids,
+    static native int nativeForkExec(boolean is64Bit, boolean isNativeAppLaunch, byte[] commandBuf);
+
+    private static native int nativeForkAndSpecialize(long[] extraLongArgs, int uid, int gid, int[] gids,
             int runtimeFlags, int[][] rlimits, int mountExternal, String seInfo, String niceName,
             int[] fdsToClose, int[] fdsToIgnore, boolean startChildZygote, String instructionSet,
             String appDataDir, boolean isTopApp, boolean useFifoUi, String[] pkgDataInfoList,
@@ -442,13 +447,13 @@ public final class Zygote {
      * @param bindMountSyspropOverrides True if the zygote needs to mount the override system
      *                                  properties
      */
-    private static void specializeAppProcess(int uid, int gid, int[] gids, int runtimeFlags,
+    private static void specializeAppProcess(ZygoteExtraArgs extraArgs, int uid, int gid, int[] gids, int runtimeFlags,
             int[][] rlimits, int mountExternal, String seInfo, String niceName,
             boolean startChildZygote, String instructionSet, String appDataDir, boolean isTopApp,
             String[] pkgDataInfoList, String[] allowlistedDataInfoList,
             boolean bindMountAppDataDirs, boolean bindMountAppStorageDirs,
             boolean bindMountSyspropOverrides) {
-        nativeSpecializeAppProcess(uid, gid, gids, runtimeFlags, rlimits, mountExternal, seInfo,
+        nativeSpecializeAppProcess(extraArgs.makeJniLongArray(), uid, gid, gids, runtimeFlags, rlimits, mountExternal, seInfo,
                 niceName, startChildZygote, instructionSet, appDataDir, isTopApp,
                 pkgDataInfoList, allowlistedDataInfoList,
                 bindMountAppDataDirs, bindMountAppStorageDirs, bindMountSyspropOverrides);
@@ -472,7 +477,7 @@ public final class Zygote {
         ZygoteHooks.postForkCommon();
     }
 
-    private static native void nativeSpecializeAppProcess(int uid, int gid, int[] gids,
+    private static native void nativeSpecializeAppProcess(long[] extraLongArgs, int uid, int gid, int[] gids,
             int runtimeFlags, int[][] rlimits, int mountExternal, String seInfo, String niceName,
             boolean startChildZygote, String instructionSet, String appDataDir, boolean isTopApp,
             String[] pkgDataInfoList, String[] allowlistedDataInfoList,
@@ -585,14 +590,14 @@ public final class Zygote {
      *   - Initializing security properties
      *   - Unmounting storage as appropriate
      *   - Loading necessary performance profile information
-     *
-     * @param isPrimary  True if this is the zygote process, false if it is zygote_secondary
      */
     static void initNativeState(boolean isPrimary) {
-        nativeInitNativeState(isPrimary);
+        nativeInitNativeState(ExecSpawning.isExecSpawnedProcess(),
+                isPrimary ? PRIMARY_SOCKET_NAME : SECONDARY_SOCKET_NAME,
+                isPrimary ? USAP_POOL_PRIMARY_SOCKET_NAME : USAP_POOL_SECONDARY_SOCKET_NAME);
     }
 
-    protected static native void nativeInitNativeState(boolean isPrimary);
+    protected static native void nativeInitNativeState(boolean isExecSpawning, String socketName, String usapPoolSocketName);
 
     /**
      * Returns the raw string value of a system property.
@@ -727,7 +732,7 @@ public final class Zygote {
      *         read more
      * @param zygoteSocket socket from which to obtain new connections when current argBuffer
      *         one is disconnected
-     * @param expectedUId Uid of peer for initial requests. Subsequent requests from a different
+     * @param expectedUid Uid of peer for initial requests. Subsequent requests from a different
      *               peer will cause us to return rather than perform the requested fork.
      * @param minUid Minimum Uid enforced for all but first fork request. The caller checks
      *               the Uid policy for the initial request.
@@ -885,7 +890,7 @@ public final class Zygote {
                 }
             }
 
-            specializeAppProcess(args.mUid, args.mGid, args.mGids,
+            specializeAppProcess(args.mExtraArgs, args.mUid, args.mGid, args.mGids,
                                  args.mRuntimeFlags, rlimits, args.mMountExternal,
                                  args.mSeInfo, args.mNiceName, args.mStartChildZygote,
                                  args.mInstructionSet, args.mAppDataDir, args.mIsTopApp,

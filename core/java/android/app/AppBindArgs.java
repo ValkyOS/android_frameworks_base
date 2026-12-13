@@ -14,4 +14,5 @@ package android.app;
  */
 public interface AppBindArgs {
     String KEY_GOS_PACKAGE_STATE = "gosPs";
+    String KEY_SYSTEM_IDMAP_PATHS = "idmapPaths";
 }

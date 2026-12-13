@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.valkyos.secureappspawning.tests">
+    <application android:label="ValkyOS Secure App Spawning Tests" android:testOnly="true">
+        <uses-library android:name="android.test.runner" />
+    </application>
+    <instrumentation android:name="androidx.test.runner.AndroidJUnitRunner"
+        android:targetPackage="com.valkyos.secureappspawning.tests" />
+</manifest>

@@ -36,7 +36,12 @@ class ActivityThreadHooks {
     // ActivityThread.handleBindApplication
     @Nullable
     static Bundle onBind(ActivityThread.AppBindData appBindData) {
-        return appBindData.extraArgs;
+        Bundle args = appBindData.extraArgs;
+        if (args != null) {
+            android.content.res.AssetManager.systemIdmapPaths_ =
+                    args.getStringArray(AppBindArgs.KEY_SYSTEM_IDMAP_PATHS);
+        }
+        return args;
     }
 
     // called after ActivityThread instrumentation is inited, which happens before execution of

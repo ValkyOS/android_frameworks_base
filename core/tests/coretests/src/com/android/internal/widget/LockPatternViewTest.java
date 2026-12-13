@@ -16,11 +16,14 @@
 
 package com.android.internal.widget;
 
+import static com.android.internal.widget.LockPatternUtils.PATTERN_SIZE_DEFAULT;
+
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -139,7 +142,7 @@ public class LockPatternViewTest {
         mLockPatternView.onTouchEvent(
                 MotionEvent.obtain(0, 0, MotionEvent.ACTION_UP, mDot1x, mDot1y, 1));
         verify(mPatternListener).onPatternDetected(any(), any(),
-                LockPatternUtils.PATTERN_SIZE_DEFAULT);
+                eq(PATTERN_SIZE_DEFAULT));
     }
 
     @UiThreadTest
@@ -175,11 +178,12 @@ public class LockPatternViewTest {
                 MotionEvent.obtain(0, 3, MotionEvent.ACTION_UP, mDot2x, mDot2y, 1));
 
         verify(mPatternListener).onPatternDetected(mCellsArgumentCaptor.capture(), any(),
-                LockPatternUtils.PATTERN_SIZE_DEFAULT);
+                eq(PATTERN_SIZE_DEFAULT));
         List<LockPatternView.Cell> patternCells = mCellsArgumentCaptor.getValue();
         assertThat(patternCells, hasSize(2));
         assertThat(patternCells,
-                contains(LockPatternView.Cell.of(0, 0), LockPatternView.Cell.of(0, 1)));
+                contains(LockPatternView.Cell.of(0, 0, PATTERN_SIZE_DEFAULT),
+                        LockPatternView.Cell.of(0, 1, PATTERN_SIZE_DEFAULT)));
     }
 
     @UiThreadTest
@@ -193,11 +197,12 @@ public class LockPatternViewTest {
                 MotionEvent.obtain(0, 3, MotionEvent.ACTION_UP, mDot5x, mDot5y, 1));
 
         verify(mPatternListener).onPatternDetected(mCellsArgumentCaptor.capture(), any(),
-                LockPatternUtils.PATTERN_SIZE_DEFAULT);
+                eq(PATTERN_SIZE_DEFAULT));
         List<LockPatternView.Cell> patternCells = mCellsArgumentCaptor.getValue();
         assertThat(patternCells, hasSize(2));
         assertThat(patternCells,
-                contains(LockPatternView.Cell.of(0, 0), LockPatternView.Cell.of(1, 1)));
+                contains(LockPatternView.Cell.of(0, 0, PATTERN_SIZE_DEFAULT),
+                        LockPatternView.Cell.of(1, 1, PATTERN_SIZE_DEFAULT)));
     }
 
     @UiThreadTest
@@ -214,17 +219,17 @@ public class LockPatternViewTest {
                         mViewSize - mDefaultError, 1));
 
         verify(mPatternListener).onPatternDetected(mCellsArgumentCaptor.capture(), any(),
-                LockPatternUtils.PATTERN_SIZE_DEFAULT);
+                eq(PATTERN_SIZE_DEFAULT));
         List<LockPatternView.Cell> patternCells = mCellsArgumentCaptor.getValue();
         assertThat(patternCells, hasSize(7));
         assertThat(patternCells,
-                contains(LockPatternView.Cell.of(0, 0),
-                        LockPatternView.Cell.of(0, 1),
-                        LockPatternView.Cell.of(0, 2),
-                        LockPatternView.Cell.of(1, 1),
-                        LockPatternView.Cell.of(2, 0),
-                        LockPatternView.Cell.of(2, 1),
-                        LockPatternView.Cell.of(2, 2)));
+                contains(LockPatternView.Cell.of(0, 0, PATTERN_SIZE_DEFAULT),
+                        LockPatternView.Cell.of(0, 1, PATTERN_SIZE_DEFAULT),
+                        LockPatternView.Cell.of(0, 2, PATTERN_SIZE_DEFAULT),
+                        LockPatternView.Cell.of(1, 1, PATTERN_SIZE_DEFAULT),
+                        LockPatternView.Cell.of(2, 0, PATTERN_SIZE_DEFAULT),
+                        LockPatternView.Cell.of(2, 1, PATTERN_SIZE_DEFAULT),
+                        LockPatternView.Cell.of(2, 2, PATTERN_SIZE_DEFAULT)));
     }
 
     private void makeMove(float xFrom, float yFrom, float xTo, float yTo, int numberOfSteps) {
@@ -270,10 +275,10 @@ public class LockPatternViewTest {
         mLockPatternView.setOnPatternListener(mPatternListener);
         mLockPatternView.setPattern(LockPatternView.DisplayMode.Correct,
                     Collections.unmodifiableList(Lists.newArrayList(
-                LockPatternView.Cell.of(0, 0),
-                LockPatternView.Cell.of(0, 1),
-                LockPatternView.Cell.of(1, 1),
-                LockPatternView.Cell.of(2, 1)
+                LockPatternView.Cell.of(0, 0, PATTERN_SIZE_DEFAULT),
+                LockPatternView.Cell.of(0, 1, PATTERN_SIZE_DEFAULT),
+                LockPatternView.Cell.of(1, 1, PATTERN_SIZE_DEFAULT),
+                LockPatternView.Cell.of(2, 1, PATTERN_SIZE_DEFAULT)
         )));
         mLockPatternView.onTouchEvent(
                 MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 1f, 1f, 1));
