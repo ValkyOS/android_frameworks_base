@@ -1566,7 +1566,7 @@ public final class SystemServer implements Dumpable {
         mSystemServiceManager.updateOtherServicesStartIndex();
 
         final Context context = mSystemContext;
-        // ValkyOS: automatic security reboot after eight hours locked.
+        // ValkyOS: automatic security reboot after the configured lock interval.
         mSystemServiceManager.startService(ValkyAutoRebootService.class);
         DynamicSystemService dynamicSystem = null;
         IStorageManager storageManager = null;
