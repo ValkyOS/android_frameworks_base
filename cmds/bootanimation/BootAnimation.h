@@ -210,7 +210,7 @@ private:
                           float width, float height, const Display& display);
     bool validClock(const Animation::Part& part);
     Animation* loadAnimation(const String8&);
-    bool playAnimation(const Animation&);
+    bool playAnimation(const Animation&, bool valkyBoot = false);
     void releaseAnimation(Animation*) const;
     bool parseAnimationDesc(Animation&);
     bool preloadZip(Animation &animation);

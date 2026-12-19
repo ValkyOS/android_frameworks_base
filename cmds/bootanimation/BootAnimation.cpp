@@ -108,6 +108,8 @@ static constexpr size_t FONT_NUM_COLS = 16;
 static constexpr size_t FONT_NUM_ROWS = FONT_NUM_CHARS / FONT_NUM_COLS;
 static const int TEXT_CENTER_VALUE = INT_MAX;
 static const int TEXT_MISSING_VALUE = INT_MIN;
+// Volatile across a bootanim process restart, cleared by a full reboot.
+static constexpr char VALKY_START_PROP[] = "service.bootanim.valky_start_ms";
 static const char EXIT_PROP_NAME[] = "service.bootanim.exit";
 static const char PROGRESS_PROP_NAME[] = "service.bootanim.progress";
 static const char CLOCK_ENABLED_PROP_NAME[] = "persist.sys.bootanim.clock.enabled";
@@ -1430,7 +1432,26 @@ bool BootAnimation::movie() {
         initDynamicColors();
     }
 
-    playAnimation(*mAnimation);
+    // The eqe workaround stops bootanim after 2 s and starts a fresh process.
+    // Only apply this to our two-part product ZIP, never shutdown or other animations.
+    const bool valkyBoot = !mShuttingDown &&
+            android::base::GetProperty("ro.product.device", "") == "eqe" &&
+            (mZipFileName == "/product/media/bootanimation.zip" ||
+             mZipFileName == "/product/media/bootanimation-dark.zip") &&
+            mAnimation->parts.size() == 2 && mAnimation->fps == 30 &&
+            mAnimation->parts[0].path == "part0" && mAnimation->parts[0].count == 1 &&
+            mAnimation->parts[1].path == "part1" && mAnimation->parts[1].count == 0 &&
+            mAnimation->parts[0].frames.size() == 60 && mAnimation->parts[1].frames.size() == 60 &&
+            !mAnimation->parts[1].playUntilComplete;
+    if (valkyBoot) {
+        // Finish with a 300 ms fade on the existing loop when Android signals exit.
+        mAnimation->parts.editItemAt(1).framesToFadeCount = 9;
+    }
+    playAnimation(*mAnimation, valkyBoot);
+    if (valkyBoot) {
+        // A forced stop skips this cleanup, so the next process can resume the loop.
+        android::base::SetProperty(VALKY_START_PROP, "0");
+    }
 
     if (mTimeCheckThread != nullptr) {
         mTimeCheckThread->requestExit();
@@ -1514,15 +1535,30 @@ void BootAnimation::initDynamicColors() {
     mImageColorProgressLocation = glGetUniformLocation(mImageShader, U_COLOR_PROGRESS);
 }
 
-bool BootAnimation::playAnimation(const Animation& animation) {
+bool BootAnimation::playAnimation(const Animation& animation, bool valkyBoot) {
     ATRACE_CALL();
     const size_t numParts = animation.parts.size();
     nsecs_t frameDuration = s2ns(1) / animation.fps;
     // Persistent settings may become available after the first frame.
-    const auto atelierStart = elapsedRealtime();
-    auto nextCheck = atelierStart;
+    const auto started = elapsedRealtime();
+    auto atelierStart = started;
+    auto nextCheck = started;
     int atelierMotion = 0;
-
+    size_t firstPart = 0;
+    if (valkyBoot) {
+        const int64_t original = android::base::GetIntProperty<int64_t>(VALKY_START_PROP, 0);
+        if (original > 0 && original <= started) {
+            atelierStart = original;
+            firstPart = 1;
+            // Skipped intro frames never reach initTexture(), which normally frees their maps.
+            for (const auto& frame : animation.parts[0].frames) {
+                delete frame.map;
+            }
+            SLOGI("Valky boot: resuming logo without intro");
+        } else if (!android::base::SetProperty(VALKY_START_PROP, std::to_string(started))) {
+            SLOGW("Valky boot: could not record intro start");
+        }
+    }
 
     SLOGD("%sAnimationShownTiming start time: %" PRId64 "ms", mShuttingDown ? "Shutdown" : "Boot",
             elapsedRealtime());
@@ -1531,7 +1567,7 @@ bool BootAnimation::playAnimation(const Animation& animation) {
     int lastDisplayedProgress = 0;
     int colorTransitionStart = animation.colorTransitionStart;
     int colorTransitionEnd = animation.colorTransitionEnd;
-    for (size_t partIdx = 0; partIdx < numParts; partIdx++) {
+    for (size_t partIdx = firstPart; partIdx < numParts; partIdx++) {
         const Animation::Part& part(animation.parts[partIdx]);
         const size_t numFramesInPart = part.frames.size();
         glBindTexture(GL_TEXTURE_2D, 0);
@@ -1661,7 +1697,7 @@ bool BootAnimation::playAnimation(const Animation& animation) {
                         glUniform1f(mImageColorProgressLocation, colorProgress);
                     }
                     glEnable(GL_BLEND);
-                    // Keep the original ZIP, timing, shutdown and recovery behavior.
+                    // Keep the Atelier motion phase across the eqe restart.
                     if (atelierMotion == 1 || atelierMotion == 2) {
                         const double phase = (nowMs - atelierStart) * 0.0026;
                         const double scale = atelierMotion == 1 ? 0.95 + 0.05 * cos(phase) : 0.92;

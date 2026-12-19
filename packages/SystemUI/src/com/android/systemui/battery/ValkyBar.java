@@ -19,6 +19,8 @@ import android.os.UserHandle;
 import android.provider.Settings;
 import android.util.AttributeSet;
 import android.view.View;
+import android.view.ViewParent;
+import com.android.systemui.statusbar.phone.PhoneStatusBarView;
 
 /** The status bar owns the cutout's visibility and height, even with Atelier off. */
 public final class ValkyBar extends View {
@@ -33,9 +35,51 @@ public final class ValkyBar extends View {
     private int mConnection = -1;
     private float mLevel;
     private boolean mShowing;
+    private ValkyMusic mMusic;
+
+    private boolean musical() {
+        return !mShowing && mMusic != null && mMusic.visible();
+    }
+
+    void updateCapsule() {
+        boolean interactive = musical() && mOriginalWidth > 0;
+        setClickable(interactive);
+        setFocusable(interactive);
+        setImportantForAccessibility(interactive ? IMPORTANT_FOR_ACCESSIBILITY_YES
+                : IMPORTANT_FOR_ACCESSIBILITY_NO);
+        setContentDescription(interactive ? mMusic.description() : null);
+        resize();
+    }
+
+    private void listenForMusic() {
+        if (mMusic != null) {
+            mMusic.stop();
+            mMusic = null;
+        }
+        // Only the unlocked status bar has interactive music. The lock screen keeps charging.
+        ViewParent parent = getParent();
+        if (parent != null && parent.getParent() instanceof PhoneStatusBarView
+                && Settings.Secure.getIntForUser(getContext().getContentResolver(),
+                        ValkyMusic.KEY, 0, UserHandle.USER_CURRENT) == 1) {
+            mMusic = new ValkyMusic(this);
+            mMusic.start();
+        }
+        updateCapsule();
+    }
+
+    private final ContentObserver mMusicSetting = new ContentObserver(mHandler) {
+        @Override public void onChange(boolean selfChange) {
+            if (isAttachedToWindow()) listenForMusic();
+        }
+    };
 
     public ValkyBar(Context context, AttributeSet attrs) {
         super(context, attrs);
+        setOnClickListener(v -> {
+            if (musical()) mMusic.open();
+        });
+        setClickable(false);
+        setFocusable(false);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         mBolt.moveTo(2, -8);
         mBolt.lineTo(-5, 1);
@@ -55,11 +99,11 @@ public final class ValkyBar extends View {
     }
 
     private int currentWidth() {
-        return mShowing && mOriginalWidth > 0 ? mOriginalWidth + 2 * mWing : mOriginalWidth;
+        return (mShowing || musical()) && mOriginalWidth > 0 ? mOriginalWidth + 2 * mWing : mOriginalWidth;
     }
 
     private void resize() {
-        if (mOriginalWidth > 0) {
+        if (mOriginalWidth > 0 && getLayoutParams().width != currentWidth()) {
             getLayoutParams().width = currentWidth();
             requestLayout();
         }
@@ -72,7 +116,7 @@ public final class ValkyBar extends View {
         mShowing = false;
         animate().cancel();
         setAlpha(1f);
-        resize();
+        updateCapsule();
     }
 
     private final ContentObserver mObserver = new ContentObserver(mHandler) {
@@ -83,8 +127,21 @@ public final class ValkyBar extends View {
 
     private final BroadcastReceiver mReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
+            if (!isAttachedToWindow()) return;
+            if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
+                if (mMusic != null) mMusic.stop();
+                mMusic = null;
+                updateCapsule();
+                return;
+            }
+            if (Intent.ACTION_USER_PRESENT.equals(intent.getAction())
+                    || Intent.ACTION_SCREEN_ON.equals(intent.getAction())) {
+                listenForMusic();
+                return;
+            }
             if (Intent.ACTION_USER_SWITCHED.equals(intent.getAction())) {
                 dismiss();
+                listenForMusic();
                 return;
             }
             int plug = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1);
@@ -104,7 +161,7 @@ public final class ValkyBar extends View {
                     UserHandle.USER_CURRENT) != 1) return;
             mLevel = (float) level / scale;
             mShowing = true;
-            resize();
+            updateCapsule();
             if (ValueAnimator.areAnimatorsEnabled()) {
                 setAlpha(0f);
                 animate().alpha(1f).setDuration(180).start();
@@ -123,7 +180,7 @@ public final class ValkyBar extends View {
     }
 
     @Override protected void onDraw(Canvas canvas) {
-        if (!mShowing || mOriginalWidth <= 0 || getWidth() != currentWidth()) return;
+        if ((!mShowing && !musical()) || mOriginalWidth <= 0 || getWidth() != currentWidth()) return;
         float unit = Math.min(getResources().getDisplayMetrics().density, getHeight() / 24f);
         if (unit <= 0) return;
         float half = getWidth() / (2f * unit);
@@ -136,6 +193,12 @@ public final class ValkyBar extends View {
                 radius * unit, radius * unit, mPaint);
         mPaint.setShader(null);
         canvas.scale(unit, unit);
+        if (musical()) {
+            mMusic.draw(canvas, 2 * half);
+            mPaint.setShader(gradient);
+            canvas.restoreToCount(save);
+            return;
+        }
         canvas.translate(15, 0);
         mPaint.setColor(0xff85ffcc);
         canvas.drawPath(mBolt, mPaint);
@@ -151,14 +214,23 @@ public final class ValkyBar extends View {
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         mConnection = -1;
+        getContext().getContentResolver().registerContentObserver(
+                Settings.Secure.getUriFor(ValkyMusic.KEY), false, mMusicSetting, UserHandle.USER_ALL);
+        listenForMusic();
         getContext().getContentResolver().registerContentObserver(Settings.Secure.getUriFor(KEY),
                 false, mObserver, UserHandle.USER_ALL);
         IntentFilter filter = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
         filter.addAction(Intent.ACTION_USER_SWITCHED);
+        filter.addAction(Intent.ACTION_SCREEN_OFF);
+        filter.addAction(Intent.ACTION_SCREEN_ON);
+        filter.addAction(Intent.ACTION_USER_PRESENT);
         getContext().registerReceiver(mReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
     }
 
     @Override protected void onDetachedFromWindow() {
+        getContext().getContentResolver().unregisterContentObserver(mMusicSetting);
+        if (mMusic != null) mMusic.stop();
+        mMusic = null;
         getContext().unregisterReceiver(mReceiver);
         getContext().getContentResolver().unregisterContentObserver(mObserver);
         dismiss();
