@@ -115,4 +115,7 @@ interface ILockSettings {
     void unlockUserKeyIfUnsecured(int userId);
     boolean writeRepairModeCredential(int userId);
     byte getLockPatternSize(int userId);
+    int valkyEmergencyStatus();
+    boolean configureValkyEmergency(in LockscreenCredential owner, in LockscreenCredential emergency);
+    boolean configureValkyResetPin(in LockscreenCredential owner, in LockscreenCredential emergency);
 }

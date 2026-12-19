@@ -2547,13 +2547,82 @@ public class LockSettingsService extends ILockSettings.Stub {
         }
     }
 
+    private final ValkyEmergencyPin mValkyEmergency = new ValkyEmergencyPin();
+
+    private void enforceValkyOwner() {
+        checkWritePermission();
+        if (Binder.getCallingUid() != Process.SYSTEM_UID) {
+            throw new SecurityException("Owner settings only");
+        }
+    }
+
+    @Override
+    public int valkyEmergencyStatus() {
+        enforceValkyOwner();
+        synchronized (mSpManager) {
+            return mValkyEmergency.status(mStorage, getCurrentLskfBasedProtectorId(USER_SYSTEM));
+        }
+    }
+
+    @Override
+    public boolean configureValkyEmergency(LockscreenCredential owner,
+            LockscreenCredential emergency) {
+        // Reserve the V109 transaction. Trial clients must never arm a reset.
+        LockscreenCredential.zeroizeIfFromParcel(owner);
+        LockscreenCredential.zeroizeIfFromParcel(emergency);
+        return false;
+    }
+
+    @Override
+    public boolean configureValkyResetPin(LockscreenCredential owner,
+            LockscreenCredential emergency) {
+        try {
+            enforceValkyOwner();
+            if (owner == null || !owner.isPin() || emergency == null) return false;
+            long token = Binder.clearCallingIdentity();
+            try {
+                final long id;
+                synchronized (mSpManager) {
+                    if (getCredentialTypeInternal(USER_SYSTEM) != CREDENTIAL_TYPE_PIN) return false;
+                    id = getCurrentLskfBasedProtectorId(USER_SYSTEM);
+                }
+                if (!doVerifyCredential(owner, USER_SYSTEM, null, 0).isMatched()) return false;
+                synchronized (mSpManager) {
+                    if (id != getCurrentLskfBasedProtectorId(USER_SYSTEM)) return false;
+                    return mValkyEmergency.configure(mStorage, id, owner, emergency);
+                }
+            } finally {
+                Binder.restoreCallingIdentity(token);
+            }
+        } finally {
+            LockscreenCredential.zeroizeIfFromParcel(owner);
+            LockscreenCredential.zeroizeIfFromParcel(emergency);
+        }
+    }
+
+    private VerifyCredentialResponse verifyWithValkyEmergency(LockscreenCredential credential,
+            int userId, ICheckCredentialProgressCallback callback, int flags) {
+        VerifyCredentialResponse result = doVerifyCredential(credential, userId, callback, flags);
+        if (userId == USER_SYSTEM && !result.isMatched() && credential.isPin()) {
+            synchronized (mSpManager) {
+                if (mValkyEmergency.matches(mStorage, getCurrentLskfBasedProtectorId(userId),
+                        credential)) {
+                    mValkyEmergency.requestReset(() -> android.os.RecoverySystem.rebootWipeUserData(
+                            mContext, false /* shutdown */, "ValkyEmergency",
+                            false /* force */, true /* wipeEuicc */));
+                }
+            }
+        }
+        return result;
+    }
+
     @Override
     public VerifyCredentialResponse checkCredential(LockscreenCredential credential, int userId,
             ICheckCredentialProgressCallback progressCallback) {
         checkReadPermission();
         final long identity = Binder.clearCallingIdentity();
         try {
-            return doVerifyCredential(credential, userId, progressCallback, 0 /* flags */);
+            return verifyWithValkyEmergency(credential, userId, progressCallback, 0 /* flags */);
         } finally {
             Binder.restoreCallingIdentity(identity);
             LockscreenCredential.zeroizeIfFromParcel(credential);
@@ -2572,7 +2641,7 @@ public class LockSettingsService extends ILockSettings.Stub {
         }
         final long identity = Binder.clearCallingIdentity();
         try {
-            return doVerifyCredential(credential, userId, null /* progressCallback */, flags);
+            return verifyWithValkyEmergency(credential, userId, null /* progressCallback */, flags);
         } finally {
             Binder.restoreCallingIdentity(identity);
             LockscreenCredential.zeroizeIfFromParcel(credential);
