@@ -1,7 +1,14 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 package com.android.systemui.battery;
 
+import static com.android.systemui.battery.ValkyActivities.*;
+
 import android.animation.ValueAnimator;
+import android.app.ActivityManager;
+import android.os.SystemClock;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import java.util.Locale;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -20,6 +27,10 @@ import android.provider.Settings;
 import android.util.AttributeSet;
 import android.view.View;
 import android.view.ViewParent;
+
+import com.android.keyguard.KeyguardUpdateMonitor;
+import com.android.keyguard.KeyguardUpdateMonitorCallback;
+import com.android.systemui.Dependency;
 import com.android.systemui.statusbar.phone.PhoneStatusBarView;
 
 /** The status bar owns the cutout's visibility and height, even with Atelier off. */
@@ -37,11 +48,81 @@ public final class ValkyBar extends View {
     private boolean mShowing;
     private ValkyMusic mMusic;
 
-    private boolean musical() {
-        return !mShowing && mMusic != null && mMusic.visible();
+    private static final String[] PREFS = {"valky_atelier_timer", "valky_atelier_watch",
+            "valky_atelier_record", "valky_atelier_priority", "valky_atelier_accent",
+            "valky_atelier_motion"};
+    private final Runnable mRefresh = this::updateCapsule;
+    private final int[] mPrefs = new int[PREFS.length];
+    private int mUser;
+    private int mMode;
+    private int mAccent = 0xff85ffcc;
+    private Time mTime;
+    private float mExpansion;
+    private ValueAnimator mTransition;
+    private final Paint mDigits = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private String mDigitsText = "";
+    private String mHours = "";
+    private final ContentObserver mOptions = new ContentObserver(mHandler) {
+        @Override public void onChange(boolean selfChange) {
+            if (isAttachedToWindow()) loadOptions();
+        }
+    };
+
+    private void loadOptions() {
+        mUser = ActivityManager.getCurrentUser();
+        for (int i = 0; i < PREFS.length; i++) {
+            mPrefs[i] = Settings.Secure.getIntForUser(getContext().getContentResolver(),
+                    PREFS[i], 0, mUser);
+        }
+        mAccent = mPrefs[4] == 0 ? 0xff85ffcc : mPrefs[4] | 0xff000000;
+        if (Color.luminance(mAccent) < .21f) {
+            mAccent = Color.rgb(110 + Color.red(mAccent) / 2,
+                    110 + Color.green(mAccent) / 2, 110 + Color.blue(mAccent) / 2);
+        }
+        refreshGradient(getWidth());
+        updateCapsule();
+    }
+
+    int accent() { return mAccent; }
+    boolean motion() { return mPrefs[5] == 0 && ValueAnimator.areAnimatorsEnabled(); }
+    private boolean musical() { return mMode == MUSIC && mMusic != null; }
+
+    private void expand(boolean show) {
+        if (mTransition != null) mTransition.cancel();
+        float end = show ? 1f : 0f;
+        if (!motion() || !isShown() || !isAttachedToWindow() || mExpansion == end) {
+            mExpansion = end;
+            resize();
+            return;
+        }
+        mTransition = ValueAnimator.ofFloat(mExpansion, end);
+        mTransition.setDuration(show ? 230 : 170);
+        mTransition.addUpdateListener(a -> {
+            mExpansion = (float) a.getAnimatedValue();
+            resize();
+        });
+        mTransition.start();
     }
 
     void updateCapsule() {
+        mHandler.removeCallbacks(mRefresh);
+        long now = SystemClock.elapsedRealtime();
+        Time timer = mPrefs[0] == 1 ? find(mUser, TIMER, now) : null;
+        Time watch = mPrefs[1] == 1 ? find(mUser, WATCH, now) : null;
+        Time rec = mPrefs[2] == 1 ? find(mUser, RECORD, now) : null;
+        int old = mMode;
+        mMode = pick(mShowing, mMusic != null && mMusic.visible(), timer, watch, rec, mPrefs[3]);
+        mTime = mMode == TIMER ? timer : mMode == WATCH ? watch : mMode == RECORD ? rec : null;
+        if (mTime != null) {
+            long sec = mTime.seconds(now);
+            mHours = sec >= 3600 ? (sec / 3600) + "h" : "";
+            mDigitsText = String.format(Locale.ROOT, "%02d:%02d", sec / 60 % 60, sec % 60);
+            if (!mTime.paused && isShown() && isAttachedToWindow()) {
+                long delta = Math.floorMod(now - mTime.base, 1000L);
+                mHandler.postDelayed(mRefresh, 1001 - delta);
+            }
+        }
+        if ((old == NONE) != (mMode == NONE)) expand(mMode != NONE);
         boolean interactive = musical() && mOriginalWidth > 0;
         setClickable(interactive);
         setFocusable(interactive);
@@ -51,20 +132,61 @@ public final class ValkyBar extends View {
         resize();
     }
 
-    private void listenForMusic() {
-        if (mMusic != null) {
-            mMusic.stop();
-            mMusic = null;
+    private KeyguardUpdateMonitor mKeyguard;
+    private int mRetries;
+    private final Runnable mReconnect = this::connectMusic;
+    private final KeyguardUpdateMonitorCallback mLockEvents = new KeyguardUpdateMonitorCallback() {
+        @Override public void onKeyguardVisibilityChanged(boolean visible) {
+            if (visible) stopMusic();
+            else requestMusic();
         }
-        // Only the unlocked status bar has interactive music. The lock screen keeps charging.
-        ViewParent parent = getParent();
-        if (parent != null && parent.getParent() instanceof PhoneStatusBarView
-                && Settings.Secure.getIntForUser(getContext().getContentResolver(),
-                        ValkyMusic.KEY, 0, UserHandle.USER_CURRENT) == 1) {
-            mMusic = new ValkyMusic(this);
-            mMusic.start();
+
+        @Override public void onKeyguardDismissAnimationFinished() {
+            requestMusic();
         }
+    };
+
+    private void stopMusic() {
+        mHandler.removeCallbacks(mReconnect);
+        if (mMusic == null) return;
+        mMusic.stop();
+        mMusic = null;
         updateCapsule();
+    }
+
+    private void listenForMusic() {
+        stopMusic();
+        ViewParent parent = getParent();
+        boolean enabled = parent != null && parent.getParent() instanceof PhoneStatusBarView
+                && Settings.Secure.getIntForUser(getContext().getContentResolver(),
+                        ValkyMusic.KEY, 0, UserHandle.USER_CURRENT) == 1;
+        if (enabled && mKeyguard == null) {
+            mKeyguard = Dependency.get(KeyguardUpdateMonitor.class);
+            mKeyguard.registerCallback(mLockEvents);
+        } else if (!enabled && mKeyguard != null) {
+            mKeyguard.removeCallback(mLockEvents);
+            mKeyguard = null;
+        }
+        if (enabled) requestMusic();
+        updateCapsule();
+    }
+
+    private void requestMusic() {
+        if (mKeyguard == null || mMusic != null) return;
+        mHandler.removeCallbacks(mReconnect);
+        mRetries = 0;
+        mHandler.post(mReconnect);
+    }
+
+    private void connectMusic() {
+        if (!isAttachedToWindow() || mKeyguard == null || mMusic != null) return;
+        // KeyguardManager can still report locked during the final unlock callbacks.
+        ValkyMusic candidate = new ValkyMusic(this);
+        if (candidate.start()) {
+            mMusic = candidate;
+        } else if (mRetries < 4) {
+            mHandler.postDelayed(mReconnect, 150L << mRetries++);
+        }
     }
 
     private final ContentObserver mMusicSetting = new ContentObserver(mHandler) {
@@ -99,7 +221,8 @@ public final class ValkyBar extends View {
     }
 
     private int currentWidth() {
-        return (mShowing || musical()) && mOriginalWidth > 0 ? mOriginalWidth + 2 * mWing : mOriginalWidth;
+        if (mOriginalWidth <= 0) return mOriginalWidth;
+        return mOriginalWidth + 2 * Math.round(mWing * mExpansion);
     }
 
     private void resize() {
@@ -129,18 +252,17 @@ public final class ValkyBar extends View {
         @Override public void onReceive(Context context, Intent intent) {
             if (!isAttachedToWindow()) return;
             if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
-                if (mMusic != null) mMusic.stop();
-                mMusic = null;
-                updateCapsule();
+                stopMusic();
                 return;
             }
             if (Intent.ACTION_USER_PRESENT.equals(intent.getAction())
                     || Intent.ACTION_SCREEN_ON.equals(intent.getAction())) {
-                listenForMusic();
+                requestMusic();
                 return;
             }
             if (Intent.ACTION_USER_SWITCHED.equals(intent.getAction())) {
                 dismiss();
+                loadOptions();
                 listenForMusic();
                 return;
             }
@@ -162,7 +284,7 @@ public final class ValkyBar extends View {
             mLevel = (float) level / scale;
             mShowing = true;
             updateCapsule();
-            if (ValueAnimator.areAnimatorsEnabled()) {
+            if (motion()) {
                 setAlpha(0f);
                 animate().alpha(1f).setDuration(180).start();
             }
@@ -172,15 +294,20 @@ public final class ValkyBar extends View {
 
     @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
+        refreshGradient(w);
+    }
+
+    private void refreshGradient(int w) {
         if (w > 0) {
             mPaint.setShader(new LinearGradient(0, 0, w, 0,
-                    new int[]{0xff124942, 0xff030609, 0xff030609, 0xff173845},
+                    new int[]{mPrefs[4] == 0 ? 0xff124942 : (0xff000000 | ((mAccent & 0xfcfcfc) >> 2)),
+                            0xff030609, 0xff030609, 0xff173845},
                     new float[]{0f, .34f, .66f, 1f}, Shader.TileMode.CLAMP));
         }
     }
 
     @Override protected void onDraw(Canvas canvas) {
-        if ((!mShowing && !musical()) || mOriginalWidth <= 0 || getWidth() != currentWidth()) return;
+        if (mExpansion <= 0 || mOriginalWidth <= 0 || getWidth() <= mOriginalWidth) return;
         float unit = Math.min(getResources().getDisplayMetrics().density, getHeight() / 24f);
         if (unit <= 0) return;
         float half = getWidth() / (2f * unit);
@@ -193,6 +320,17 @@ public final class ValkyBar extends View {
                 radius * unit, radius * unit, mPaint);
         mPaint.setShader(null);
         canvas.scale(unit, unit);
+        if (mMode == NONE || mExpansion < .96f) {
+            mPaint.setShader(gradient);
+            canvas.restoreToCount(save);
+            return;
+        }
+        if (mTime != null) {
+            drawTime(canvas, 2 * half);
+            mPaint.setShader(gradient);
+            canvas.restoreToCount(save);
+            return;
+        }
         if (musical()) {
             mMusic.draw(canvas, 2 * half);
             mPaint.setShader(gradient);
@@ -200,20 +338,67 @@ public final class ValkyBar extends View {
             return;
         }
         canvas.translate(15, 0);
-        mPaint.setColor(0xff85ffcc);
+        mPaint.setColor(mAccent);
         canvas.drawPath(mBolt, mPaint);
         canvas.translate(2 * half - 30, 0);
         mPaint.setColor(0xff50717c);
         canvas.drawRoundRect(-9, -2, 9, 2, 2, 2, mPaint);
-        mPaint.setColor(0xff85ffcc);
+        mPaint.setColor(mAccent);
         canvas.drawRoundRect(-9, -2, -9 + 18 * mLevel, 2, 2, 2, mPaint);
         mPaint.setShader(gradient);
         canvas.restoreToCount(save);
     }
 
+    private void drawTime(Canvas c, float width) {
+        mDigits.setColor(mMode == RECORD ? 0xffff686b : mAccent);
+        mDigits.setTypeface(Typeface.DEFAULT_BOLD);
+        mDigits.setTextAlign(Paint.Align.CENTER);
+        mDigits.setStyle(Paint.Style.FILL);
+        mDigits.setTextSize(12);
+        if (!mHours.isEmpty()) {
+            mDigits.setTextScaleX(Math.min(1f, 25f / mDigits.measureText(mHours)));
+            c.drawText(mHours, 15, 4, mDigits);
+            if (mTime.paused) c.drawLine(8, 6, 22, 6, mDigits);
+        } else if (mTime.paused) {
+            c.drawRoundRect(10, -6, 13, 6, 1, 1, mDigits);
+            c.drawRoundRect(17, -6, 20, 6, 1, 1, mDigits);
+        } else if (mMode == RECORD) {
+            c.drawCircle(15, 0, 5, mDigits);
+        } else {
+            mDigits.setStrokeWidth(1.6f);
+            mDigits.setStyle(Paint.Style.STROKE);
+            c.drawCircle(15, 0, 6, mDigits);
+            if (mMode == WATCH) {
+                c.drawLine(12, -8, 18, -8, mDigits);
+                c.drawLine(15, 0, 18, -3, mDigits);
+            } else {
+                c.drawLine(15, -4, 15, 0, mDigits);
+                c.drawLine(15, 0, 18, 2, mDigits);
+            }
+        }
+        mDigits.setStyle(Paint.Style.FILL);
+        mDigits.setColor(Color.WHITE);
+        mDigits.setTextScaleX(1f);
+        mDigits.setTextScaleX(Math.min(1f, 28f / mDigits.measureText(mDigitsText)));
+        c.drawText(mDigitsText, width - 15, 4, mDigits);
+        mDigits.setTextScaleX(1f);
+    }
+
+    @Override public void onVisibilityAggregated(boolean visible) {
+        super.onVisibilityAggregated(visible);
+        if (visible) updateCapsule();
+        else mHandler.removeCallbacks(mRefresh);
+    }
+
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         mConnection = -1;
+        for (String key : PREFS) {
+            getContext().getContentResolver().registerContentObserver(Settings.Secure.getUriFor(key),
+                    false, mOptions, UserHandle.USER_ALL);
+        }
+        ValkyActivities.listen(mRefresh);
+        loadOptions();
         getContext().getContentResolver().registerContentObserver(
                 Settings.Secure.getUriFor(ValkyMusic.KEY), false, mMusicSetting, UserHandle.USER_ALL);
         listenForMusic();
@@ -229,11 +414,20 @@ public final class ValkyBar extends View {
 
     @Override protected void onDetachedFromWindow() {
         getContext().getContentResolver().unregisterContentObserver(mMusicSetting);
-        if (mMusic != null) mMusic.stop();
-        mMusic = null;
+        if (mKeyguard != null) {
+            mKeyguard.removeCallback(mLockEvents);
+            mKeyguard = null;
+        }
+        stopMusic();
         getContext().unregisterReceiver(mReceiver);
         getContext().getContentResolver().unregisterContentObserver(mObserver);
         dismiss();
+        ValkyActivities.detach(mRefresh);
+        getContext().getContentResolver().unregisterContentObserver(mOptions);
+        mHandler.removeCallbacks(mRefresh);
+        if (mTransition != null) mTransition.cancel();
+        mMode = NONE;
+        mExpansion = 0;
         super.onDetachedFromWindow();
     }
 }

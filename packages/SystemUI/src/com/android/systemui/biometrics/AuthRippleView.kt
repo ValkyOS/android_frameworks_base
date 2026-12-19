@@ -102,12 +102,19 @@ class AuthRippleView(context: Context?, attrs: AttributeSet?) : View(context, at
         visibility = GONE
     }
 
+    private val atelier = com.android.systemui.battery.AtelierMotion()
+    private var atelierStyle = 0
+
     fun setSensorLocation(location: Point) {
+        atelierStyle = 0
         origin = location
         radius = maxOf(location.x, location.y, width - location.x, height - location.y).toFloat()
     }
 
     fun setFingerprintSensorLocation(location: Point, sensorRadius: Float) {
+        atelierStyle = android.provider.Settings.Secure.getIntForUser(
+            context.contentResolver, "valky_atelier_fp_style", 0, android.os.UserHandle.USER_CURRENT
+        ).takeIf { it in 1..4 } ?: 0
         origin = location
         radius = maxOf(location.x, location.y, width - location.x, height - location.y).toFloat()
         dwellOrigin = location
@@ -353,7 +360,10 @@ class AuthRippleView(context: Context?, attrs: AttributeSet?) : View(context, at
             )
         }
 
-        if (drawRipple) {
+        if (drawRipple && atelierStyle != 0) {
+            atelier.draw(canvas, true, atelierStyle, lockScreenColorVal, rippleShader.rawProgress,
+                origin.x.toFloat(), origin.y.toFloat(), minOf(width, height) * .33f, 0f)
+        } else if (drawRipple) {
             canvas?.drawCircle(
                 origin.x.toFloat(),
                 origin.y.toFloat(),

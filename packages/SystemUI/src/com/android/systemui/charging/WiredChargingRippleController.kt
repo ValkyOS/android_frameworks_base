@@ -88,8 +88,21 @@ constructor(
     private var lastTriggerTime: Long? = null
     private var debounceLevel = 0
 
+    private var atelierStyle = 0
+    private var atelierTint = 0
+    private var portX = 0f
+    private var portY = 0f
+    private var angle = 0f
+    private val atelier = com.android.systemui.battery.AtelierMotion()
+
     @VisibleForTesting
-    var rippleView: RippleView = RippleView(context, attrs = null).also { it.setupShader() }
+    var rippleView: RippleView = object : RippleView(context, null) {
+        override fun onDraw(canvas: android.graphics.Canvas) {
+            if (atelierStyle == 0) super.onDraw(canvas)
+            else atelier.draw(canvas, false, atelierStyle, atelierTint,
+                animator.animatedFraction, portX, portY, minOf(width, height) * .65f, angle)
+        }
+    }.also { it.setupShader() }
 
     init {
         pluggedIn = batteryController.isPluggedIn
@@ -174,7 +187,13 @@ constructor(
         val color = android.provider.Settings.Secure.getIntForUser(
             context.contentResolver, "valky_atelier_charging", 0, android.os.UserHandle.USER_CURRENT
         )
-        if (color == 0) updateRippleColor() else rippleView.setColor(color)
+        atelierStyle = android.provider.Settings.Secure.getIntForUser(
+            context.contentResolver, "valky_atelier_wire_style", 0, android.os.UserHandle.USER_CURRENT
+        ).takeIf { it in 1..4 } ?: 0
+        if (atelierStyle == 4) return
+        atelierTint = if (color == 0)
+            Utils.getColorAttr(context, android.R.attr.colorAccent).defaultColor else color
+        rippleView.setColor(atelierTint)
         windowLayoutParams.packageName = context.opPackageName
         rippleView.addOnAttachStateChangeListener(
             object : View.OnAttachStateChangeListener {
@@ -197,24 +216,31 @@ constructor(
         val height = bounds.height()
         val maxDiameter = Integer.max(width, height) * 2f
         rippleView.setMaxSize(maxDiameter, maxDiameter)
-        when (context.display?.rotation) {
+        val rotation = context.display?.rotation ?: Surface.ROTATION_0
+        angle = -90f * rotation
+        fun position(x: Float, y: Float) {
+            portX = x
+            portY = y
+            rippleView.setCenter(x, y)
+        }
+        when (rotation) {
             Surface.ROTATION_0 -> {
-                rippleView.setCenter(width * normalizedPortPosX, height * normalizedPortPosY)
+                position(width * normalizedPortPosX, height * normalizedPortPosY)
             }
 
             Surface.ROTATION_90 -> {
-                rippleView.setCenter(width * normalizedPortPosY, height * (1 - normalizedPortPosX))
+                position(width * normalizedPortPosY, height * (1 - normalizedPortPosX))
             }
 
             Surface.ROTATION_180 -> {
-                rippleView.setCenter(
+                position(
                     width * (1 - normalizedPortPosX),
                     height * (1 - normalizedPortPosY),
                 )
             }
 
             Surface.ROTATION_270 -> {
-                rippleView.setCenter(width * (1 - normalizedPortPosY), height * normalizedPortPosX)
+                position(width * (1 - normalizedPortPosY), height * normalizedPortPosX)
             }
         }
     }

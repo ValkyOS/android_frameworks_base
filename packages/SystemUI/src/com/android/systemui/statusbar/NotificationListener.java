@@ -16,6 +16,7 @@
 
 package com.android.systemui.statusbar;
 
+import com.android.systemui.battery.ValkyActivities;
 import android.annotation.NonNull;
 import android.annotation.SuppressLint;
 import android.app.NotificationChannel;
@@ -120,9 +121,11 @@ public class NotificationListener extends NotificationListenerWithPlugins implem
             for (StatusBarNotification sbn : notifications) {
                 newRankings.add(getRankingOrTemporaryStandIn(currentRanking, sbn.getKey()));
             }
+            ValkyActivities.reset();
             final RankingMap completeMap = new RankingMap(newRankings.toArray(new Ranking[0]));
 
             for (StatusBarNotification sbn : notifications) {
+                ValkyActivities.post(sbn);
                 for (NotificationHandler listener : mNotificationHandlers) {
                     listener.onNotificationPosted(sbn, completeMap);
                 }
@@ -149,6 +152,7 @@ public class NotificationListener extends NotificationListenerWithPlugins implem
                 Log.wtf(TAG, "Missing ranking after plugins for " + key);
             }
             mMainExecutor.execute(() -> {
+                ValkyActivities.post(sbn);
                 for (NotificationHandler handler : mNotificationHandlers) {
                     handler.onNotificationPosted(sbn, rankingMap);
                 }
@@ -173,6 +177,7 @@ public class NotificationListener extends NotificationListenerWithPlugins implem
                         + " reason " + reason);
             }
             mMainExecutor.execute(() -> {
+                ValkyActivities.remove(sbn);
                 for (NotificationHandler handler : mNotificationHandlers) {
                     handler.onNotificationRemoved(sbn, rankingMap, reason);
                 }

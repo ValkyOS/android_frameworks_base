@@ -86,8 +86,8 @@ final class ValkyMusic {
                 && !context.getSystemService(KeyguardManager.class).isKeyguardLocked();
     }
 
-    void start() {
-        if (manager == null || !unlocked()) return;
+    boolean start() {
+        if (manager == null || !unlocked()) return false;
         worker.start();
         background = new Handler(worker.getLooper());
         background.post(() -> {
@@ -101,6 +101,7 @@ final class ValkyMusic {
                 Log.w(TAG, "Cannot observe playback", e);
             }
         });
+        return true;
     }
 
     void stop() {
@@ -250,7 +251,7 @@ final class ValkyMusic {
             canvas.drawBitmap(artwork, null, cover, paint);
             canvas.restoreToCount(save);
         } else {
-            paint.setColor(MINT);
+            paint.setColor(host.accent());
             canvas.drawCircle(13, 4, 3.4f, paint);
             canvas.drawRoundRect(14, -7, 16.4f, 4, 1, 1, paint);
             canvas.drawRoundRect(14, -7, 21, -4, 1, 1, paint);
@@ -261,7 +262,7 @@ final class ValkyMusic {
             float h = (float) (2 + (3.4 - Math.abs(i - 2) * .75)
                     * (1 + Math.sin(t * (1 + i * .09) + i * 1.8)));
             float x = width - 24 + i * 4;
-            paint.setColor(i % 2 == 0 ? MINT : 0xff9bdcff);
+            paint.setColor(i % 2 == 0 ? host.accent() : 0xff9bdcff);
             canvas.drawRoundRect(x, -h, x + 2.4f, h, 1.2f, 1.2f, paint);
         }
         if (animate && host.isShown()) host.postInvalidateDelayed(50);
@@ -287,7 +288,7 @@ final class ValkyMusic {
         b.setColorFilter(direction == 0 ? 0xff082d26 : 0xffe2f3fa);
         if (direction == 0) {
             GradientDrawable fill = new GradientDrawable();
-            fill.setColor(MINT);
+            fill.setColor(host.accent());
             fill.setCornerRadius(dp(30));
             b.setBackground(fill);
         }
@@ -371,6 +372,13 @@ final class ValkyMusic {
         toggle = button(row, 0);
         next = button(row, 1);
         box.addView(row, -1, -2);
+        if (host.motion()) {
+            box.setScaleX(.8f);
+            box.setScaleY(.6f);
+            box.setPivotY(0);
+            box.setAlpha(0);
+            box.animate().scaleX(1).scaleY(1).alpha(1).setDuration(230).start();
+        }
         dialog.setView(box);
         dialog.setCanceledOnTouchOutside(true);
         Window window = dialog.getWindow();
