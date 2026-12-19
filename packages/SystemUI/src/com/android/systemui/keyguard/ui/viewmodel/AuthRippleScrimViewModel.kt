@@ -63,6 +63,15 @@ constructor(
             ColorUtils.setAlphaComponent(color, LOCKSCREEN_COLOR_ALPHA)
         }
 
+    private fun fingerprintColor(defaultColor: Int): Int {
+        val selected = android.provider.Settings.Secure.getIntForUser(
+            sysuiContext.contentResolver, "valky_atelier_fingerprint", 0,
+            android.os.UserHandle.USER_CURRENT
+        )
+        return if (selected == 0) defaultColor else
+            ColorUtils.setAlphaComponent(selected, LOCKSCREEN_COLOR_ALPHA)
+    }
+
     private val unlockRippleOrigin = authRippleInteractor.sensorOrigin
 
     /**
@@ -80,7 +89,8 @@ constructor(
                     duration = RIPPLE_ANIMATION_DURATION_MS,
                     centerX = origin.x,
                     centerY = origin.y,
-                    color = color,
+                    color = if (origin == authRippleInteractor.udfpsLocation.value)
+                        fingerprintColor(color) else color,
                     sparkleStrength = RIPPLE_SPARKLE_STRENGTH,
                     baseRingFadeParams = baseRingFadeParams,
                     centerFillFadeParams = centerFillFadeParams,
@@ -98,7 +108,7 @@ constructor(
                     centerX = origin.x,
                     centerY = origin.y,
                     maxRadius = dwellRadius,
-                    color = color,
+                    color = fingerprintColor(color),
                     distortionStrength = DwellEffectConfig.DEFAULT_DISTORTION_STRENGTH,
                     expandingAnimationConfig =
                         AnimationConfig(

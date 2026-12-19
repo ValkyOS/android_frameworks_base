@@ -1518,6 +1518,11 @@ bool BootAnimation::playAnimation(const Animation& animation) {
     ATRACE_CALL();
     const size_t numParts = animation.parts.size();
     nsecs_t frameDuration = s2ns(1) / animation.fps;
+    // Persistent settings may become available after the first frame.
+    const auto atelierStart = elapsedRealtime();
+    auto nextCheck = atelierStart;
+    int atelierMotion = 0;
+
 
     SLOGD("%sAnimationShownTiming start time: %" PRId64 "ms", mShuttingDown ? "Shutdown" : "Boot",
             elapsedRealtime());
@@ -1594,6 +1599,11 @@ bool BootAnimation::playAnimation(const Animation& animation) {
                             fmax(colorTransitionEnd - colorTransitionStart, 1.0f), 0.0f), 1.0f)
                     : (part.postDynamicColoring ? 1 : 0);
                 processDisplayEvents();
+                const auto nowMs = elapsedRealtime();
+                if (!mShuttingDown && nowMs >= nextCheck && atelierMotion == 0) {
+                    atelierMotion = android::base::GetIntProperty("persist.sys.valky.atelier_boot", 0);
+                    nextCheck = nowMs + 500;
+                }
 
                 const Animation::Frame& frame(part.frames[frameIdxInPart]);
                 nsecs_t lastFrame = systemTime();
@@ -1651,7 +1661,20 @@ bool BootAnimation::playAnimation(const Animation& animation) {
                         glUniform1f(mImageColorProgressLocation, colorProgress);
                     }
                     glEnable(GL_BLEND);
-                    drawTexturedQuad(xc, frameDrawY, trimWidth, trimHeight, display);
+                    // Keep the original ZIP, timing, shutdown and recovery behavior.
+                    if (atelierMotion == 1 || atelierMotion == 2) {
+                        const double phase = (nowMs - atelierStart) * 0.0026;
+                        const double scale = atelierMotion == 1 ? 0.95 + 0.05 * cos(phase) : 0.92;
+                        const double dy = atelierMotion == 2 ? 0.025 * display.height * sin(phase) : 0;
+                        const double midX = 0.5 * display.width;
+                        const double midY = 0.5 * display.height;
+                        drawTexturedQuad(lround(midX + (xc - midX) * scale),
+                                         lround(midY + (frameDrawY - midY) * scale + dy),
+                                         lround(trimWidth * scale), lround(trimHeight * scale),
+                                         display);
+                    } else {
+                        drawTexturedQuad(xc, frameDrawY, trimWidth, trimHeight, display);
+                    }
                     glDisable(GL_BLEND);
 
                     if (mClockEnabled && mTimeIsAccurate && validClock(part)) {

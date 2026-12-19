@@ -138,6 +138,7 @@ constructor(
         }
 
         updateSensorLocation()
+        updateRippleColor(biometricSourceType == BiometricSourceType.FINGERPRINT)
         if (biometricSourceType == BiometricSourceType.FINGERPRINT) {
             fingerprintSensorLocation?.let {
                 mView.setFingerprintSensorLocation(it, udfpsRadius)
@@ -187,13 +188,17 @@ constructor(
         faceSensorLocation = facePropertyRepository.sensorLocation.value
     }
 
-    private fun updateRippleColor() {
-        mView.setLockScreenColor(
-            Utils.getColorAttrDefaultColor(sysuiContext, R.attr.wallpaperTextColorAccent)
-        )
+    private fun updateRippleColor(fingerprint: Boolean = false) {
+        val defaultColor = Utils.getColorAttrDefaultColor(sysuiContext, R.attr.wallpaperTextColorAccent)
+        val color = if (fingerprint) android.provider.Settings.Secure.getIntForUser(
+            sysuiContext.contentResolver, "valky_atelier_fingerprint", 0,
+            android.os.UserHandle.USER_CURRENT
+        ) else 0
+        mView.setLockScreenColor(if (color == 0) defaultColor else color)
     }
 
     private fun showDwellRipple() {
+        updateRippleColor(true)
         updateSensorLocation()
         fingerprintSensorLocation?.let {
             mView.setFingerprintSensorLocation(it, udfpsRadius)

@@ -171,6 +171,10 @@ constructor(
             // the animation ends.)
             return
         }
+        val color = android.provider.Settings.Secure.getIntForUser(
+            context.contentResolver, "valky_atelier_charging", 0, android.os.UserHandle.USER_CURRENT
+        )
+        if (color == 0) updateRippleColor() else rippleView.setColor(color)
         windowLayoutParams.packageName = context.opPackageName
         rippleView.addOnAttachStateChangeListener(
             object : View.OnAttachStateChangeListener {

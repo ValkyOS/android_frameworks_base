@@ -1,0 +1,42 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/clock_frame"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_gravity="center_horizontal|top"
+    android:gravity="center_horizontal|top"
+    android:orientation="vertical">
+    <TextClock
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:singleLine="true"
+        android:fontFamily="monospace"
+        android:textSize="63dp"
+        android:textColor="#FAF7FF"
+        android:format12Hour="hh"
+        android:format24Hour="HH" android:background="@drawable/atelier_clock_pill" android:paddingHorizontal="24dp" />
+    <TextClock
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:singleLine="true"
+        android:fontFamily="monospace"
+        android:textSize="63dp"
+        android:textColor="#ADCAFF"
+        android:format12Hour="mm"
+        android:format24Hour="mm" android:background="@drawable/atelier_clock_pill" android:paddingHorizontal="24dp" android:layout_marginTop="4dp" />
+    <TextClock
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:singleLine="true"
+        android:fontFamily="sans-serif-medium"
+        android:textSize="15dp"
+        android:textColor="#FAF7FF"
+        android:format12Hour="EEE d MMM"
+        android:format24Hour="EEE d MMM" android:layout_marginTop="6dp" />
+
+</LinearLayout>

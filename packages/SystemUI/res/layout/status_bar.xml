@@ -138,7 +138,7 @@
         </FrameLayout>
 
         <!-- Space should cover the notch (if it exists) and let other views lay out around it -->
-        <android.widget.Space
+        <com.android.systemui.battery.ValkyBar
             android:id="@+id/cutout_space_view"
             android:layout_width="0dp"
             android:layout_height="match_parent"

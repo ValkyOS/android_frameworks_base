@@ -368,7 +368,9 @@ public class PhoneStatusBarView extends FrameLayout {
 
         bounds.left = bounds.left + mCutoutSideNudge;
         bounds.right = bounds.right - mCutoutSideNudge;
-        lp.width = bounds.width();
+        lp.width = mCutoutSpace instanceof com.android.systemui.battery.ValkyBar bar
+                ? bar.widthForCutout(bounds.width(), bounds.width() + 2 * mCutoutSideNudge)
+                : bounds.width();
         lp.height = bounds.height();
     }
 

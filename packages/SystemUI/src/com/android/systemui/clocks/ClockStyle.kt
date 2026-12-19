@@ -605,6 +605,10 @@ class ClockStyle @JvmOverloads constructor(
             R.layout.keyguard_clock_samurai,        // 65
             R.layout.keyguard_clock_gateway,        // 66
             R.layout.keyguard_clock_tall,           // 67
+            R.layout.keyguard_clock_atelier_pillar, // 68
+            R.layout.keyguard_clock_atelier_pill, // 69
+            R.layout.keyguard_clock_atelier_vogue, // 70
+            R.layout.keyguard_clock_atelier_quad, // 71
         )
 
         private val NO_COLOR_CLOCKS = hashSetOf(1, 2, 25, 26, 45)
