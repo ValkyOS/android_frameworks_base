@@ -68,6 +68,36 @@ import java.util.concurrent.Executor;
 @RavenwoodKeepWholeClass
 public class Utils {
 
+    /** @hide */
+    public static boolean canDelegateInternet(int uid, int pid) {
+        if (uid < 0) return false;
+        try {
+            android.os.IPermissionController controller =
+                    android.os.IPermissionController.Stub.asInterface(
+                            android.os.ServiceManager.getService("permission"));
+            return controller != null && controller.checkPermission(
+                    android.Manifest.permission.INTERNET, pid, uid);
+        } catch (android.os.RemoteException | RuntimeException unavailable) {
+            return false;
+        }
+    }
+
+    /** @hide */
+    public static boolean isLocalDataSource(@NonNull String path) {
+        if (path.startsWith("/")) return true;
+        // Parse what the media code receives, not the caller's Uri object.
+        String scheme = Uri.parse(path).getScheme();
+        return scheme == null || ContentResolver.SCHEME_FILE.equals(scheme)
+                || ContentResolver.SCHEME_CONTENT.equals(scheme)
+                || ContentResolver.SCHEME_ANDROID_RESOURCE.equals(scheme)
+                || "data".equals(scheme);
+    }
+
+    static boolean isRestrictedRemoteDataSource(@NonNull String path) {
+        return android.os.UserHandle.getAppId(android.os.Process.myUid())
+                == android.os.Process.SYSTEM_UID && !isLocalDataSource(path);
+    }
+
     // Not instantiable.
     private Utils() {}
 

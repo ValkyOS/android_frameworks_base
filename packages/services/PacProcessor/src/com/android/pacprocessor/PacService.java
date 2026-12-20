@@ -87,6 +87,11 @@ public class PacService extends Service {
     private class ProxyServiceStub extends IProxyService.Stub {
         @Override
         public String resolvePacFile(String host, String url) throws RemoteException {
+            // PAC functions may perform DNS lookups on the caller's behalf.
+            if (!android.media.Utils.canDelegateInternet(Binder.getCallingUid(),
+                    Binder.getCallingPid())) {
+                return null;
+            }
             try {
                 if (host == null) {
                     throw new IllegalArgumentException("The host must not be null");

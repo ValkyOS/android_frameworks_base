@@ -6823,8 +6823,28 @@ public class ActivityManagerService extends IActivityManager.Stub
 
         @Override
         public boolean checkPermission(String permission, int pid, int uid) {
-            return mActivityManagerService.checkPermission(permission, pid,
-                    uid) == PackageManager.PERMISSION_GRANTED;
+            if (mActivityManagerService.checkPermission(permission, pid, uid)
+                    != PackageManager.PERMISSION_GRANTED) {
+                return false;
+            }
+            if (!android.Manifest.permission.INTERNET.equals(permission)
+                    || !UserHandle.isApp(uid)) {
+                return true;
+            }
+            // LineageOS stores its per-app network switch separately from INTERNET.
+            // Never use the delegate's network policy or cache the result across requests.
+            final long token = Binder.clearCallingIdentity();
+            try {
+                final android.net.NetworkPolicyManager policy =
+                        mActivityManagerService.mContext.getSystemService(
+                                android.net.NetworkPolicyManager.class);
+                return policy != null && (policy.getUidPolicy(uid)
+                        & android.net.NetworkPolicyManager.POLICY_REJECT_ALL) == 0;
+            } catch (RuntimeException unavailable) {
+                return false;
+            } finally {
+                Binder.restoreCallingIdentity(token);
+            }
         }
 
         @Override

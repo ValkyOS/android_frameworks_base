@@ -55,6 +55,22 @@ public final class ValkyBar extends View {
     private final int[] mPrefs = new int[PREFS.length];
     private int mUser;
     private int mMode;
+
+    // Main thread. Lock screen and unlocked layouts can overlap during a transition.
+    private static final android.util.ArraySet<ValkyBar> sRecordingBars =
+            new android.util.ArraySet<>();
+    private static final kotlinx.coroutines.flow.MutableStateFlow<Boolean> sRecordingVisible =
+            kotlinx.coroutines.flow.StateFlowKt.MutableStateFlow(false);
+
+    public static kotlinx.coroutines.flow.StateFlow<Boolean> recordingVisible() {
+        return sRecordingVisible;
+    }
+
+    private void reportRecording(boolean visible) {
+        if (visible ? sRecordingBars.add(this) : sRecordingBars.remove(this)) {
+            sRecordingVisible.setValue(!sRecordingBars.isEmpty());
+        }
+    }
     private int mAccent = 0xff85ffcc;
     private Time mTime;
     private float mExpansion;
@@ -122,6 +138,7 @@ public final class ValkyBar extends View {
                 mHandler.postDelayed(mRefresh, 1001 - delta);
             }
         }
+        if (mMode != RECORD) reportRecording(false);
         if ((old == NONE) != (mMode == NONE)) expand(mMode != NONE);
         boolean interactive = musical() && mOriginalWidth > 0;
         setClickable(interactive);
@@ -214,6 +231,7 @@ public final class ValkyBar extends View {
 
     /** Called by both status bar layouts when the system recalculates the cutout. */
     public int widthForCutout(int original, int physical) {
+        if (original <= 0) reportRecording(false);
         mOriginalWidth = original;
         mWing = Math.round(30 * getResources().getDisplayMetrics().density)
                 + Math.max(0, physical - original + 1) / 2;
@@ -307,6 +325,12 @@ public final class ValkyBar extends View {
     }
 
     @Override protected void onDraw(Canvas canvas) {
+        // Only the main status bar owns the native recording chip.
+        ViewParent parent = getParent();
+        reportRecording(parent != null && parent.getParent() instanceof PhoneStatusBarView
+                && mMode == RECORD && mExpansion >= .96f && mOriginalWidth > 0
+                && getWidth() > mOriginalWidth && getHeight() > 0 && isShown()
+                && isAttachedToWindow() && getWindowVisibility() == VISIBLE);
         if (mExpansion <= 0 || mOriginalWidth <= 0 || getWidth() <= mOriginalWidth) return;
         float unit = Math.min(getResources().getDisplayMetrics().density, getHeight() / 24f);
         if (unit <= 0) return;
@@ -386,6 +410,7 @@ public final class ValkyBar extends View {
 
     @Override public void onVisibilityAggregated(boolean visible) {
         super.onVisibilityAggregated(visible);
+        if (!visible) reportRecording(false);
         if (visible) updateCapsule();
         else mHandler.removeCallbacks(mRefresh);
     }
@@ -413,6 +438,7 @@ public final class ValkyBar extends View {
     }
 
     @Override protected void onDetachedFromWindow() {
+        reportRecording(false);
         getContext().getContentResolver().unregisterContentObserver(mMusicSetting);
         if (mKeyguard != null) {
             mKeyguard.removeCallback(mLockEvents);

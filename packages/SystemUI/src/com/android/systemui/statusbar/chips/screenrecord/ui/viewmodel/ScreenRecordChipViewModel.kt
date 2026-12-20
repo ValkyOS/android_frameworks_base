@@ -55,6 +55,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
@@ -122,7 +123,19 @@ constructor(
     private val chipTransitionHelper = ChipTransitionHelper(scope)
 
     override val chip: StateFlow<OngoingActivityChipModel> =
-        chipTransitionHelper.createChipFlow(chipWithConsistentTimer)
+        chipTransitionHelper.createChipFlow(
+            chipWithConsistentTimer.combine(
+                com.android.systemui.battery.ValkyBar.recordingVisible()
+            ) { model, visible ->
+                // Preserve the original running clock, privacy icon and stop action.
+                if (visible && model is OngoingActivityChipModel.Active &&
+                    model.content is OngoingActivityChipModel.Content.Timer) {
+                    model.copy(content = OngoingActivityChipModel.Content.IconOnly)
+                } else {
+                    model
+                }
+            }
+        )
 
     private fun createDelegate(
         context: Context,

@@ -194,6 +194,11 @@ public final class RingtonePickerActivity extends AlertActivity implements
          */
         mHasDefaultItem = intent.getBooleanExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true);
         mUriForDefaultItem = intent.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_DEFAULT_URI);
+        if (mUriForDefaultItem != null
+                && !android.media.Utils.isLocalDataSource(mUriForDefaultItem.toString())
+                && !android.media.Utils.canDelegateInternet(getLaunchedFromUid(), -1)) {
+            mUriForDefaultItem = null;
+        }
         if (mUriForDefaultItem == null) {
             if (mType == RingtoneManager.TYPE_NOTIFICATION) {
                 mUriForDefaultItem = Settings.System.DEFAULT_NOTIFICATION_URI;
@@ -548,6 +553,12 @@ public final class RingtonePickerActivity extends AlertActivity implements
 
         Ringtone ringtone;
         if (mSampleRingtonePos == mDefaultRingtonePos) {
+            // The network switch may have changed while the picker remained open.
+            if (mUriForDefaultItem != null
+                    && !android.media.Utils.isLocalDataSource(mUriForDefaultItem.toString())
+                    && !android.media.Utils.canDelegateInternet(getLaunchedFromUid(), -1)) {
+                return;
+            }
             if (mDefaultRingtone == null) {
                 mDefaultRingtone = RingtoneManager.getRingtone(this, mUriForDefaultItem);
             }

@@ -278,6 +278,9 @@ public class MediaMetadataRetriever implements AutoCloseable {
             ++i;
         }
 
+        if (Utils.isRestrictedRemoteDataSource(uri)) {
+            throw new IllegalArgumentException("Remote media unavailable in system processes");
+        }
         _setDataSource(
                 MediaHTTPService.createHttpServiceBinderIfNecessary(uri),
                 uri,

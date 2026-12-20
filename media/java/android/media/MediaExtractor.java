@@ -170,6 +170,9 @@ public final class MediaExtractor {
             }
         }
 
+        if (Utils.isRestrictedRemoteDataSource(path)) {
+            throw new IOException("Remote media unavailable in system processes");
+        }
         nativeSetDataSource(
                 MediaHTTPService.createHttpServiceBinderIfNecessary(path),
                 path,
@@ -199,6 +202,9 @@ public final class MediaExtractor {
      * {@link android.Manifest.permission#INTERNET} permission is required.
      */
     public final void setDataSource(@NonNull String path) throws IOException {
+        if (Utils.isRestrictedRemoteDataSource(path)) {
+            throw new IOException("Remote media unavailable in system processes");
+        }
         nativeSetDataSource(
                 MediaHTTPService.createHttpServiceBinderIfNecessary(path),
                 path,
