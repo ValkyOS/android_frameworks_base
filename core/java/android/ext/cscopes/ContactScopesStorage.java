@@ -7,6 +7,7 @@ import android.annotation.SystemApi;
 import android.content.pm.GosPackageState;
 import android.util.Log;
 
+import com.android.internal.annotations.VisibleForTesting;
 import com.android.internal.util.ArrayUtils;
 
 import java.io.ByteArrayInputStream;
@@ -29,13 +30,20 @@ public final class ContactScopesStorage {
         this(new long[ContactScope.TYPE_COUNT][0]);
     }
 
-    private ContactScopesStorage(long[][] idsByType) {
+    /** @hide */
+    @VisibleForTesting
+    public ContactScopesStorage(long[][] idsByType) {
         this.idsByType = idsByType;
     }
 
     @NonNull
     public long[] getIds(int type) {
         return idsByType[type];
+    }
+
+    /** @hide */
+    public static ContactScopesStorage createEmpty() {
+        return new ContactScopesStorage();
     }
 
     public boolean add(int type, long id) {
