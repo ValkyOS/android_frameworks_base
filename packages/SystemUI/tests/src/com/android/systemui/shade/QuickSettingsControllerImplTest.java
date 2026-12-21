@@ -383,6 +383,22 @@ public class QuickSettingsControllerImplTest extends QuickSettingsControllerImpl
     }
 
     @Test
+    public void atelierUsesPhysicalHalves() {
+        assertThat(QuickSettingsControllerImpl.atelierOpensQs(609, 1220, false, true)).isFalse();
+        assertThat(QuickSettingsControllerImpl.atelierOpensQs(610, 1220, false, true)).isTrue();
+        assertThat(QuickSettingsControllerImpl.atelierOpensQs(0, 1220, true, true)).isTrue();
+        assertThat(QuickSettingsControllerImpl.atelierOpensQs(1219, 1220, true, true)).isFalse();
+    }
+
+    @Test
+    public void atelierIgnoresMovesAndInvalidBounds() {
+        assertThat(QuickSettingsControllerImpl.atelierOpensQs(800, 1220, false, false)).isFalse();
+        assertThat(QuickSettingsControllerImpl.atelierOpensQs(0, 0, false, true)).isFalse();
+        assertThat(QuickSettingsControllerImpl.atelierOpensQs(-1, 1220, true, true)).isFalse();
+        assertThat(QuickSettingsControllerImpl.atelierOpensQs(1220, 1220, false, true)).isFalse();
+    }
+
+    @Test
     public void isOpenQsEvent_twoFingerDrag() {
         assertThat(mQsController.isOpenQsEvent(
                 createMultitouchMotionEvent(ACTION_POINTER_DOWN))).isTrue();

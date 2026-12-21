@@ -300,6 +300,12 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
     /** The duration of the notification bounds animation. */
     private long mNotificationBoundsAnimationDuration;
 
+    private static final String SIDE_PANELS = "valky_atelier_side_panels";
+    private static final String SWAP_SIDES = "valky_atelier_swap_sides";
+    private boolean mSidePanels;
+    private boolean mSwapSides;
+    private int mSidePanelUser = UserHandle.USER_NULL;
+    private final SelectedUserInteractor mAtelierUser;
     private int mOneFingerQuickSettingsIntercept;
     private final ContentObserver mOneFingerQuickSettingsInterceptObserver;
     private boolean mValkyOsCornerSpreadEnabled;
@@ -429,6 +435,7 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
 
         mLockscreenShadeTransitionController.addCallback(new LockscreenShadeTransitionCallback());
 
+        mAtelierUser = selectedUserInteractor;
         mOneFingerQuickSettingsInterceptObserver = new ContentObserver(null) {
             @Override
             public void onChange(boolean selfChange) {
@@ -443,6 +450,11 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
             @Override
             public void onChange(boolean selfChange) {
                 int userId = selectedUserInteractor.getSelectedUserId();
+                mSidePanelUser = userId;
+                mSidePanels = Settings.Secure.getIntForUser(
+                        mPanelView.getContext().getContentResolver(), SIDE_PANELS, 0, userId) == 1;
+                mSwapSides = Settings.Secure.getIntForUser(
+                        mPanelView.getContext().getContentResolver(), SWAP_SIDES, 0, userId) == 1;
                 mValkyOsCornerSpreadEnabled = Settings.Secure.getIntForUser(
                         mPanelView.getContext().getContentResolver(),
                         Settings.Secure.VALKYOS_QS_CORNER_SPREAD, 0, userId) != 0;
@@ -630,6 +642,12 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
                 || y <= mQs.getView().getY() + mQs.getView().getHeight();
     }
 
+    // Physical screen halves, independent of language. Decide only on the initial touch.
+    @VisibleForTesting
+    static boolean atelierOpensQs(float x, int width, boolean swapped, boolean down) {
+        return down && width > 0 && x >= 0 && x < width && ((x < width / 2f) == swapped);
+    }
+
     /** Returns whether or not event should open QS */
     @VisibleForTesting
     boolean isOpenQsEvent(MotionEvent event) {
@@ -651,6 +669,13 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
                 action == MotionEvent.ACTION_DOWN && (event.isButtonPressed(
                         MotionEvent.BUTTON_SECONDARY) || event.isButtonPressed(
                         MotionEvent.BUTTON_TERTIARY));
+
+        if (mSidePanels && !mSplitShadeEnabled && mBarState == SHADE) {
+            // Do not let the Lineage edge shortcut override the notifications half on MOVE.
+            return twoFingerDrag || stylusButtonClickDrag || mouseButtonClickDrag
+                    || (pointerCount == 1 && atelierOpensQs(event.getX(), mPanelView.getWidth(),
+                            mSwapSides, action == MotionEvent.ACTION_DOWN));
+        }
 
         final float w = mQs.getView().getMeasuredWidth();
         final float x = event.getX();
@@ -1759,6 +1784,9 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
         }
         final int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
+            if (mSidePanelUser != mAtelierUser.getSelectedUserId()) {
+                mValkyOsCornerSpreadObserver.onChange(true);
+            }
             mInitialTouchX = event.getX();
         }
         boolean collapsedQs = !getExpanded() && !mSplitShadeEnabled;
@@ -2283,6 +2311,7 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
         ipw.println(mShadeExpandedHeight);
         ipw.print("mSlopMultiplier=");
         ipw.println(mSlopMultiplier);
+        ipw.println("atelierSidePanels=" + mSidePanels + " swapSides=" + mSwapSides);
         ipw.print("mSplitShadeEnabled=");
         ipw.println(mSplitShadeEnabled);
         ipw.print("mSplitShadeNotificationsScrimMarginBottom=");
@@ -2395,6 +2424,12 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
             mPanelView.getContext().getContentResolver().registerContentObserver(
                     Settings.Secure.getUriFor(Settings.Secure.VALKYOS_QS_CORNER_SPREAD_DUAL),
                     false, mValkyOsCornerSpreadObserver, UserHandle.USER_ALL);
+            mPanelView.getContext().getContentResolver().registerContentObserver(
+                    Settings.Secure.getUriFor(SIDE_PANELS), false, mValkyOsCornerSpreadObserver,
+                    UserHandle.USER_ALL);
+            mPanelView.getContext().getContentResolver().registerContentObserver(
+                    Settings.Secure.getUriFor(SWAP_SIDES), false, mValkyOsCornerSpreadObserver,
+                    UserHandle.USER_ALL);
             mValkyOsCornerSpreadObserver.onChange(true);
             updateExpansion();
         }
