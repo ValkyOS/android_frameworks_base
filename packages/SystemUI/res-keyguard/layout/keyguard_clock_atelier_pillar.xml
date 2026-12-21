@@ -5,7 +5,7 @@
     android:layout_gravity="center_horizontal|top"
     android:gravity="center_horizontal|top"
     android:orientation="vertical">
-    <TextClock
+    <TextClock android:tag="date"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:gravity="center"
@@ -19,7 +19,7 @@
 
     <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:orientation="horizontal" android:layout_marginTop="4dp" android:gravity="center">
-    <TextClock
+    <TextClock android:tag="hour_ice"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:gravity="center"
@@ -30,7 +30,7 @@
         android:textColor="#ADCAFF"
         android:format12Hour="hh"
         android:format24Hour="HH" android:textStyle="bold" />
-    <TextClock
+    <TextClock android:tag="minute"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:gravity="center"

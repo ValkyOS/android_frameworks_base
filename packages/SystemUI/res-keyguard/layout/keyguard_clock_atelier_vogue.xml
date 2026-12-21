@@ -5,7 +5,7 @@
     android:layout_gravity="center_horizontal|top"
     android:gravity="center_horizontal|top"
     android:orientation="vertical">
-    <TextClock
+    <TextClock android:tag="date_ice"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:gravity="center"
@@ -16,18 +16,35 @@
         android:textColor="#ADCAFF"
         android:format12Hour="EEEE"
         android:format24Hour="EEEE" android:textStyle="italic" />
-    <TextClock
+    <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:gravity="center"
-        android:includeFontPadding="false"
-        android:singleLine="true"
-        android:fontFamily="serif"
-        android:textSize="72dp"
-        android:textColor="#FAF7FF"
-        android:format12Hour="hh:mm"
-        android:format24Hour="HH:mm" android:letterSpacing="-0.05" />
-    <TextClock
+        android:layoutDirection="ltr"
+        android:orientation="horizontal">
+        <TextClock android:tag="hour"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:singleLine="true"
+            android:fontFamily="serif"
+            android:textSize="72dp"
+            android:textColor="#FAF7FF"
+            android:format12Hour="hh"
+            android:format24Hour="HH" android:letterSpacing="-0.05" />
+        <TextClock android:tag="minute"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:singleLine="true"
+            android:fontFamily="serif"
+            android:textSize="72dp"
+            android:textColor="#FAF7FF"
+            android:format12Hour=":mm"
+            android:format24Hour=":mm" android:letterSpacing="-0.05" />
+    </LinearLayout>
+    <TextClock android:tag="date"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:gravity="center"

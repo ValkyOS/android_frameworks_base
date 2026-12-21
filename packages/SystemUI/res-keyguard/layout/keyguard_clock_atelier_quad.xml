@@ -5,7 +5,7 @@
     android:layout_gravity="center_horizontal|top"
     android:gravity="center_horizontal|top"
     android:orientation="vertical">
-    <TextClock
+    <TextClock android:tag="hour"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:gravity="center"
@@ -16,7 +16,7 @@
         android:textColor="#FAF7FF"
         android:format12Hour="hh"
         android:format24Hour="HH" android:background="@drawable/atelier_clock_pill" android:paddingHorizontal="24dp" />
-    <TextClock
+    <TextClock android:tag="minute_ice"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:gravity="center"
@@ -27,7 +27,7 @@
         android:textColor="#ADCAFF"
         android:format12Hour="mm"
         android:format24Hour="mm" android:background="@drawable/atelier_clock_pill" android:paddingHorizontal="24dp" android:layout_marginTop="4dp" />
-    <TextClock
+    <TextClock android:tag="date"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:gravity="center"

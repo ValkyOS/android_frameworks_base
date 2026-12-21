@@ -58,6 +58,7 @@ class ClockStyle @JvmOverloads constructor(
     private var clockOpacity = DEFAULT_OPACITY
     private var clockFrameMarginTop = DEFAULT_MARGIN_TOP
     private var clockSizeScale = DEFAULT_CLOCK_SIZE
+    private var partColors: String? = null
     private var compact = false
     private var aodAnimEnabled = true
 
@@ -130,6 +131,7 @@ class ClockStyle @JvmOverloads constructor(
             CLOCK_COLOR_MODE_KEY,
             CLOCK_CUSTOM_COLOR_KEY,
             CLOCK_TEXT_OPACITY_KEY,
+            AtelierClock.COLORS,
             CLOCK_FRAME_MARGIN_TOP_KEY,
             CLOCK_SIZE_KEY,
             CLOCK_AOD_ANIM_KEY,
@@ -199,6 +201,10 @@ class ClockStyle @JvmOverloads constructor(
                 clockOpacity = parseInteger(newValue, DEFAULT_OPACITY)
                     .coerceIn(0, 100)
                 applyClockAlpha()
+            }
+            AtelierClock.COLORS -> {
+                partColors = newValue
+                applyClockColors()
             }
             CLOCK_FRAME_MARGIN_TOP_KEY -> {
                 clockFrameMarginTop = parseInteger(newValue, DEFAULT_MARGIN_TOP)
@@ -381,7 +387,11 @@ class ClockStyle @JvmOverloads constructor(
     private fun updateClockFrameMargin() {
         val clockFrame = findViewById<View?>(R.id.clock_frame) ?: return
         val params = clockFrame.layoutParams as? ViewGroup.MarginLayoutParams ?: return
-        params.topMargin = (clockFrameMarginTop * resources.displayMetrics.density).toInt()
+        // The outer frame is measured together with the notification barrier.
+        val maxDp = if (compact || resources.configuration.screenHeightDp < 540) 15 else 60
+        val top = (minOf(clockFrameMarginTop, maxDp) * resources.displayMetrics.density).toInt()
+        if (params.topMargin == top) return
+        params.topMargin = top
         clockFrame.layoutParams = params
     }
 
@@ -407,6 +417,11 @@ class ClockStyle @JvmOverloads constructor(
     }
 
     private fun applyClockColors() {
+        if (clockStyle in 68..75) {
+            val tint = if (colorMode == COLOR_MODE_DEFAULT) 0 else resolveClockColor()
+            currentClockView?.let { AtelierClock.applyParts(it, partColors, tint, isDozing) }
+            return
+        }
         if (isNoColorClock(clockStyle) || textClocks.isEmpty()) return
         val whiteColor = context.getColor(android.R.color.white)
         for (i in textClocks.indices) {
@@ -449,6 +464,7 @@ class ClockStyle @JvmOverloads constructor(
     fun setCompact(value: Boolean) {
         if (compact == value) return
         compact = value
+        updateClockFrameMargin()
         requestLayout()
     }
 
@@ -479,8 +495,10 @@ class ClockStyle @JvmOverloads constructor(
         setMeasuredDimension(measuredWidth, resolveSize(height, heightMeasureSpec))
     }
 
-    private fun getScaleFactor(): Float =
-        clockSizeScale.coerceIn(MIN_CLOCK_SIZE, MAX_CLOCK_SIZE) / 100f
+    private fun getScaleFactor(): Float {
+        val zoom = clockSizeScale.coerceIn(MIN_CLOCK_SIZE, MAX_CLOCK_SIZE) / 100f
+        return (currentClockView as? AtelierClock)?.fitZoom(zoom) ?: zoom
+    }
 
     private fun applyClockScale() {
         val view = currentClockView ?: return
@@ -609,6 +627,10 @@ class ClockStyle @JvmOverloads constructor(
             R.layout.keyguard_clock_atelier_pill, // 69
             R.layout.keyguard_clock_atelier_vogue, // 70
             R.layout.keyguard_clock_atelier_quad, // 71
+            R.layout.keyguard_clock_atelier_swiss, // 72
+            R.layout.keyguard_clock_atelier_bauhaus, // 73
+            R.layout.keyguard_clock_atelier_dots, // 74
+            R.layout.keyguard_clock_atelier_chrono, // 75
         )
 
         private val NO_COLOR_CLOCKS = hashSetOf(1, 2, 25, 26, 45)
