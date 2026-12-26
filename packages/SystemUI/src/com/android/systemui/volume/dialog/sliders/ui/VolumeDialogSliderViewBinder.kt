@@ -17,6 +17,14 @@
 package com.android.systemui.volume.dialog.sliders.ui
 
 import android.view.View
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -103,8 +111,40 @@ private fun VolumeDialogSlider(
             VolumeSliderDimensions.Horizontal
         },
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val style = remember(context) {
+        android.provider.Settings.Secure.getIntForUser(context.contentResolver,
+            "valky_atelier_volume", 0, android.os.UserHandle.USER_CURRENT)
+    }
+    val accent = remember(context, style) {
+        androidx.compose.ui.graphics.Color(android.provider.Settings.Secure.getIntForUser(
+            context.contentResolver, "valky_atelier_volume_color", 0xffadcaff.toInt(),
+            android.os.UserHandle.USER_CURRENT) or 0xff000000.toInt())
+    }
+    val pillar = remember(context) {
+        android.provider.Settings.Secure.getIntForUser(context.contentResolver,
+            "valky_atelier_volume_pillar", 0, android.os.UserHandle.USER_CURRENT)
+            .takeIf { it in 1..8 } ?: 0
+    }
+    val percent = remember(context) {
+        android.provider.Settings.Secure.getIntForUser(context.contentResolver,
+            "valky_atelier_volume_percent", 1, android.os.UserHandle.USER_CURRENT) != 0
+    }
     val colors =
-        if (isVolumeDialogVertical) {
+        if (style in 1..3) {
+            val active = when (style) {
+                1 -> androidx.compose.ui.graphics.Color.White
+                2 -> androidx.compose.ui.graphics.Color(0xffbbddff)
+                else -> accent
+            }
+            SliderDefaults.colors(
+                activeTrackColor = active,
+                thumbColor = active,
+                inactiveTrackColor = androidx.compose.ui.graphics.Color(0xff444957),
+                activeTickColor = androidx.compose.ui.graphics.Color(0xff181a25),
+                inactiveTickColor = androidx.compose.ui.graphics.Color.White,
+            )
+        } else if (isVolumeDialogVertical) {
             SliderDefaults.colors(
                 activeTickColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                 inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -165,7 +205,40 @@ private fun VolumeDialogSlider(
             ),
         stepDistance = 1f,
         track = { sliderState ->
-            SliderTrack(
+            if (pillar != 0) {
+                val track = remember { PrismTrack() }
+                val rtl = !isVolumeDialogVertical &&
+                    androidx.compose.ui.platform.LocalLayoutDirection.current ==
+                        androidx.compose.ui.unit.LayoutDirection.Rtl
+                val bounds = sliderState.valueRange
+                val span = bounds.endInclusive - bounds.start
+                val progress = if (span > 0f) {
+                    ((sliderState.value - bounds.start) / span).coerceIn(0f, 1f)
+                } else 0f
+                val vertical = isVolumeDialogVertical
+                val frame = if (vertical) Modifier.width(48.dp).fillMaxHeight()
+                    else Modifier.height(44.dp).fillMaxWidth()
+                androidx.compose.foundation.layout.Box(
+                    frame.alpha(if (sliderStateModel.isDisabled) 0.45f else 1f)
+                ) {
+                    androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
+                        track.draw(drawContext.canvas.nativeCanvas, size.width, size.height,
+                            pillar, progress, accent.toArgb(), percent, vertical, rtl)
+                    }
+                    Icon(
+                        icon = sliderStateModel.icon,
+                        tint = androidx.compose.ui.graphics.Color(
+                            PrismTrack.iconColor(pillar, progress, vertical)),
+                        modifier = if (vertical) {
+                            Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
+                                .padding(bottom = 5.dp).size(16.dp)
+                        } else {
+                            Modifier.align(androidx.compose.ui.Alignment.CenterStart)
+                                .padding(start = 6.dp).size(16.dp)
+                        },
+                    )
+                }
+            } else SliderTrack(
                 sliderState,
                 colors = colors,
                 isEnabled = !sliderStateModel.isDisabled,
@@ -194,11 +267,17 @@ private fun VolumeDialogSlider(
                         isVisible = iconsState.isInactiveTrackEndIconVisible,
                     )
                 },
-                trackSize = dimensions.trackSize,
+                trackSize = if (style == 1) 28.dp else dimensions.trackSize,
             )
         },
         thumb = { sliderState, interactions ->
-            SliderDefaults.Thumb(
+            if (pillar != 0) {
+                // Keep the slider's measurement and pointer handling, drawing the level in the track.
+                androidx.compose.foundation.layout.Spacer(
+                    if (isVolumeDialogVertical) Modifier.size(48.dp, 2.dp)
+                    else Modifier.size(2.dp, 44.dp)
+                )
+            } else SliderDefaults.Thumb(
                 sliderState = sliderState,
                 interactionSource = interactions,
                 enabled = !sliderStateModel.isDisabled,

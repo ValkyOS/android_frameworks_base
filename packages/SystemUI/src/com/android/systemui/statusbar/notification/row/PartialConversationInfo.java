@@ -206,7 +206,8 @@ public class PartialConversationInfo extends LinearLayout implements
                 summarized.setVisibility(VISIBLE);
                 summarized.setText(
                         mContext.getString(R.string.notification_summarization_header, mAppName));
-                summarized.setTypeface(Typeface.create("variable-body-medium", Typeface.ITALIC));
+                summarized.setTypeface(Typeface.create(summarized.getResources().getString(
+                        com.android.internal.R.string.config_bodyFontFamily), Typeface.ITALIC));
             } else {
                 summarized.setVisibility(GONE);
             }

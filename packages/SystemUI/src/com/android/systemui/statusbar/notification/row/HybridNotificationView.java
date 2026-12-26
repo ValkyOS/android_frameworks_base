@@ -134,7 +134,8 @@ public class HybridNotificationView extends AlphaOptimizedLinearLayout
             mTextView.setText(summarization);
             mTextView.setSingleLine(false);
             mTextView.setMaxLines(MAX_SUMMARIZATION_LINES);
-            mTextView.setTypeface(Typeface.create("variable-body-medium", Typeface.ITALIC));
+            mTextView.setTypeface(Typeface.create(mTextView.getResources().getString(
+                        com.android.internal.R.string.config_bodyFontFamily), Typeface.ITALIC));
         }
         requestLayout();
     }

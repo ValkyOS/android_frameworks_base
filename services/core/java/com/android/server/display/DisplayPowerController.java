@@ -2352,7 +2352,18 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
                     mColorFadeFadesConfig
                             ? ColorFade.MODE_FADE : ColorFade.MODE_COOL_DOWN)
                     && mPowerState.getScreenState() != Display.STATE_OFF) {
-                // Perform the screen off animation.
+                // Change only the duration of a transition the power policy already approved.
+                int duration = COLOR_FADE_OFF_ANIMATION_DURATION_MILLIS;
+                if (mDisplayId == Display.DEFAULT_DISPLAY) {
+                    final int style = Settings.Secure.getIntForUser(mContext.getContentResolver(),
+                            "valky_atelier_sleep", 0, android.os.UserHandle.USER_CURRENT);
+                    if (style >= 1 && style <= 3) {
+                        int speed = Settings.Secure.getIntForUser(mContext.getContentResolver(),
+                                "valky_atelier_speed", 0, android.os.UserHandle.USER_CURRENT);
+                        duration = speed == 1 ? 290 : speed == 2 ? 200 : duration;
+                    }
+                }
+                mColorFadeOffAnimator.setDuration(duration);
                 mColorFadeOffAnimator.start();
             } else {
                 // Skip the screen off animation and add a black surface to hide the

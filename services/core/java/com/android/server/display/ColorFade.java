@@ -90,6 +90,7 @@ final class ColorFade {
     private boolean mPrepared;
     private boolean mCreatedResources;
     private int mMode;
+    private int mAtelierClose;
 
     private final DisplayManagerInternal mDisplayManagerInternal;
     private int mDisplayLayerStack; // layer stack associated with primary display
@@ -164,6 +165,12 @@ final class ColorFade {
         }
 
         mMode = mode;
+        mAtelierClose = 0;
+        if (mode == MODE_COOL_DOWN && mDisplayId == Display.DEFAULT_DISPLAY) {
+            mAtelierClose = android.provider.Settings.Secure.getIntForUser(
+                    context.getContentResolver(), "valky_atelier_sleep", 0,
+                    android.os.UserHandle.USER_CURRENT);
+        }
 
         DisplayInfo displayInfo = mDisplayManagerInternal.getDisplayInfo(mDisplayId);
         if (displayInfo == null) {
@@ -177,6 +184,9 @@ final class ColorFade {
         mDisplayLayerStack = displayInfo.layerStack;
         mDisplayWidth = displayInfo.getNaturalWidth();
         mDisplayHeight = displayInfo.getNaturalHeight();
+        if ((displayInfo.rotation & 1) != 0 && (mAtelierClose == 2 || mAtelierClose == 3)) {
+            mAtelierClose = 5 - mAtelierClose;
+        }
 
         final boolean isWideColor = displayInfo.colorMode == Display.COLOR_MODE_DISPLAY_P3;
         // Set mPrepared here so if initialization fails, resources can be cleaned up.
@@ -471,7 +481,22 @@ final class ColorFade {
             double sign = cos < 0 ? -1 : 1;
             float opacity = (float) -Math.pow(one_minus_level, 2) + 1;
             float gamma = (float) ((0.5d * sign * Math.pow(cos, 2) + 0.5d) * 0.9d + 0.1d);
-            drawFaded(opacity, 1.f / gamma);
+            // Clear to opaque black first. Clip only the existing screenshot draw.
+            if (mAtelierClose == 2 || mAtelierClose == 3) {
+                final int w = mAtelierClose == 3 ? Math.round(mDisplayWidth * level) : mDisplayWidth;
+                final int h = mAtelierClose == 2 ? Math.round(mDisplayHeight * level) : mDisplayHeight;
+                GLES20.glEnable(GLES20.GL_SCISSOR_TEST);
+                try {
+                    GLES20.glScissor((mDisplayWidth - w) / 2, (mDisplayHeight - h) / 2, w, h);
+                    drawFaded(Math.min(1f, level * 4f), 1f);
+                } finally {
+                    GLES20.glDisable(GLES20.GL_SCISSOR_TEST);
+                }
+            } else if (mAtelierClose == 1) {
+                drawFaded(level, 1f);
+            } else {
+                drawFaded(opacity, 1.f / gamma);
+            }
             if (checkGlErrors("drawFrame")) {
                 return false;
             }

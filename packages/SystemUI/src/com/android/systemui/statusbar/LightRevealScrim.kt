@@ -312,9 +312,34 @@ constructor(
      * How much of the underlying views are revealed, in percent. 0 means they will be completely
      * obscured and 1 means they'll be fully visible.
      */
+    private var atelierOpening: Boolean? = null
+    private var atelierMode = 0
+    private var atelierSpeed = 0
+
+    private fun startAtelierReveal(opening: Boolean) {
+        atelierOpening = opening
+        atelierMode = 0
+        if (display?.displayId != android.view.Display.DEFAULT_DISPLAY ||
+            revealEffect is CircleReveal) return
+        val resolver = context.contentResolver
+        val key = if (opening) "valky_atelier_wake" else "valky_atelier_sleep"
+        atelierMode = android.provider.Settings.Secure.getIntForUser(
+            resolver, key, 0, android.os.UserHandle.USER_CURRENT)
+        if (atelierMode in 1..3) {
+            atelierSpeed = android.provider.Settings.Secure.getIntForUser(
+                resolver, "valky_atelier_speed", 0, android.os.UserHandle.USER_CURRENT)
+        }
+    }
+
     var revealAmount: Float = 1f
         set(value) {
             if (field != value) {
+                if (value > 0f && value < 1f) {
+                    if (atelierOpening != (value > field)) startAtelierReveal(value > field)
+                } else {
+                    atelierOpening = null
+                    atelierMode = 0
+                }
                 field = value
                 if (value <= 0.0f || value >= 1.0f) {
                     scrimLogger?.d(TAG, "revealAmount", "$value on $logString")
@@ -478,7 +503,33 @@ constructor(
         revealGradientCenter.y = top + (revealGradientHeight / 2f)
     }
 
+    private val atelierPaint = android.graphics.Paint().apply { color = android.graphics.Color.BLACK }
+
     override fun onDraw(canvas: Canvas) {
+        // Only alter intermediate frames. Android retains endpoint and biometric handling.
+        if (atelierMode in 1..3 && revealAmount > 0f && revealAmount < 1f &&
+            revealEffect !is CircleReveal) {
+            val factor = when (atelierSpeed) { 1 -> 1.35f; 2 -> 2f; else -> 1f }
+            val open = if (atelierOpening == true) {
+                (revealAmount * factor).coerceAtMost(1f)
+            } else {
+                (1f - (1f - revealAmount) * factor).coerceAtLeast(0f)
+            }
+            val w = width.toFloat()
+            val h = height.toFloat()
+            if (atelierMode == 1) {
+                canvas.drawColor(android.graphics.Color.argb(1f - open, 0f, 0f, 0f))
+            } else if (atelierMode == 2) {
+                val y = h * (1f - open) / 2
+                canvas.drawRect(0f, 0f, w, y, atelierPaint)
+                canvas.drawRect(0f, h - y, w, h, atelierPaint)
+            } else {
+                val x = w * (1f - open) / 2
+                canvas.drawRect(0f, 0f, x, h, atelierPaint)
+                canvas.drawRect(w - x, 0f, w, h, atelierPaint)
+            }
+            return
+        }
         if (revealGradientWidth <= 0 || revealGradientHeight <= 0 || revealAmount == 0f) {
             if (revealAmount < 1f) {
                 canvas.drawColor(revealGradientEndColor)

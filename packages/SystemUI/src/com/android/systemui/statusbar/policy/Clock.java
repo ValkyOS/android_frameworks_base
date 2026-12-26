@@ -352,6 +352,10 @@ public class Clock extends TextView implements
     @Override
     protected void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
+        // The status bar survives font overlay changes, unlike an Activity.
+        setTypeface(android.graphics.Typeface.create(getResources().getString(
+                com.android.internal.R.string.config_headlineFontFamilyMedium),
+                android.graphics.Typeface.NORMAL));
         final boolean shouldReloadDimensions =
                 mInterestingConfigChanges.applyNewConfig(newConfig);
         if (shouldReloadDimensions) {

@@ -34,28 +34,31 @@ internal class TypefaceTokens(typefaceNames: TypefaceNames) {
     private val brandFont = DeviceFontFamilyName(typefaceNames.brand)
     private val plainFont = DeviceFontFamilyName(typefaceNames.plain)
 
-    // Google Sans Flex emphasized styles
+    // Keep the original variable cuts only for the original font.
+    private fun emphasized(original: String, selected: String) =
+        DeviceFontFamilyName(if (selected == "google-sans-flex") original else selected)
+
     private val displayLargeEmphasizedFont =
-        DeviceFontFamilyName("variable-display-large-emphasized")
+        emphasized("variable-display-large-emphasized", typefaceNames.brand)
     private val displayMediumEmphasizedFont =
-        DeviceFontFamilyName("variable-display-medium-emphasized")
+        emphasized("variable-display-medium-emphasized", typefaceNames.brand)
     private val displaySmallEmphasizedFont =
-        DeviceFontFamilyName("variable-display-small-emphasized")
+        emphasized("variable-display-small-emphasized", typefaceNames.brand)
     private val headlineLargeEmphasizedFont =
-        DeviceFontFamilyName("variable-headline-large-emphasized")
+        emphasized("variable-headline-large-emphasized", typefaceNames.brand)
     private val headlineMediumEmphasizedFont =
-        DeviceFontFamilyName("variable-headline-medium-emphasized")
+        emphasized("variable-headline-medium-emphasized", typefaceNames.brand)
     private val headlineSmallEmphasizedFont =
-        DeviceFontFamilyName("variable-headline-small-emphasized")
-    private val titleLargeEmphasizedFont = DeviceFontFamilyName("variable-title-large-emphasized")
-    private val titleMediumEmphasizedFont = DeviceFontFamilyName("variable-title-medium-emphasized")
-    private val titleSmallEmphasizedFont = DeviceFontFamilyName("variable-title-small-emphasized")
-    private val bodyLargeEmphasizedFont = DeviceFontFamilyName("variable-body-large-emphasized")
-    private val bodyMediumEmphasizedFont = DeviceFontFamilyName("variable-body-medium-emphasized")
-    private val bodySmallEmphasizedFont = DeviceFontFamilyName("variable-body-small-emphasized")
-    private val labelLargeEmphasizedFont = DeviceFontFamilyName("variable-label-large-emphasized")
-    private val labelMediumEmphasizedFont = DeviceFontFamilyName("variable-label-medium-emphasized")
-    private val labelSmallEmphasizedFont = DeviceFontFamilyName("variable-label-small-emphasized")
+        emphasized("variable-headline-small-emphasized", typefaceNames.brand)
+    private val titleLargeEmphasizedFont = emphasized("variable-title-large-emphasized", typefaceNames.brand)
+    private val titleMediumEmphasizedFont = emphasized("variable-title-medium-emphasized", typefaceNames.brand)
+    private val titleSmallEmphasizedFont = emphasized("variable-title-small-emphasized", typefaceNames.brand)
+    private val bodyLargeEmphasizedFont = emphasized("variable-body-large-emphasized", typefaceNames.plain)
+    private val bodyMediumEmphasizedFont = emphasized("variable-body-medium-emphasized", typefaceNames.plain)
+    private val bodySmallEmphasizedFont = emphasized("variable-body-small-emphasized", typefaceNames.plain)
+    private val labelLargeEmphasizedFont = emphasized("variable-label-large-emphasized", typefaceNames.plain)
+    private val labelMediumEmphasizedFont = emphasized("variable-label-medium-emphasized", typefaceNames.plain)
+    private val labelSmallEmphasizedFont = emphasized("variable-label-small-emphasized", typefaceNames.plain)
 
     val brand =
         FontFamily(

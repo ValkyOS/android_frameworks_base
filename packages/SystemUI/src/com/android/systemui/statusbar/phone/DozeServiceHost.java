@@ -101,6 +101,7 @@ public final class DozeServiceHost implements DozeHost {
             "persist.sysui.wake_performs_auth", true);
     private boolean mDozingRequested;
     private boolean mPulsing;
+    private final AtelierEdges mAtelierEdges = new AtelierEdges();
     private final WakefulnessLifecycle mWakefulnessLifecycle;
     private final SysuiStatusBarStateController mStatusBarStateController;
     private final DeviceProvisionedController mDeviceProvisionedController;
@@ -329,6 +330,7 @@ public final class DozeServiceHost implements DozeHost {
                 callback.onPulseStarted(); // requestState(DozeMachine.State.DOZE_PULSING)
                 mCentralSurfaces.updateNotificationPanelTouchState();
                 setPulsing(true);
+                mAtelierEdges.onPulse(mContext);
             }
 
             @Override
@@ -340,6 +342,7 @@ public final class DozeServiceHost implements DozeHost {
                     mScrimController.setWakeLockScreenSensorActive(false);
                 }
                 setPulsing(false);
+                mAtelierEdges.clear();
             }
 
             private void setPulsing(boolean pulsing) {
@@ -634,6 +637,12 @@ public final class DozeServiceHost implements DozeHost {
     final OnHeadsUpChangedListener mOnHeadsUpChangedListener = new OnHeadsUpChangedListener() {
         @Override
         public void onHeadsUpStateChanged(NotificationEntry entry, boolean isHeadsUp) {
+            if (isHeadsUp) {
+                mAtelierEdges.alert(mContext, entry.getSbn(),
+                        mStatusBarStateController.isDozing() && !isPulsing());
+            } else {
+                mAtelierEdges.dismiss(entry.getKey());
+            }
             if (mStatusBarStateController.isDozing() && isHeadsUp) {
                 entry.setPulseSuppressed(false);
                 fireNotificationPulse(entry);

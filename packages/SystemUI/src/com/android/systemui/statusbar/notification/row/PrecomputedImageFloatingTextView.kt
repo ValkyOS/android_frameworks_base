@@ -40,7 +40,8 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
             if (showAsSummarization) {
                 setSingleLine(false)
                 maxLines = 3
-                setTypeface(Typeface.create("variable-body-medium", Typeface.ITALIC))
+                setTypeface(Typeface.create(resources.getString(
+                        com.android.internal.R.string.config_bodyFontFamily), Typeface.ITALIC))
             }
         }
     }
