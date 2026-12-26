@@ -96,6 +96,7 @@ class StatusBarNotificationPresenter implements NotificationPresenter, CommandQu
     private final NotificationStackScrollLayoutController mNsslController;
     private final LockscreenShadeTransitionController mShadeTransitionController;
     private final PowerInteractor mPowerInteractor;
+    private boolean mAtelierFullscreen;
     private final CommandQueue mCommandQueue;
     private final KeyguardManager mKeyguardManager;
     private final NotificationShadeWindowController mNotificationShadeWindowController;
@@ -148,6 +149,11 @@ class StatusBarNotificationPresenter implements NotificationPresenter, CommandQu
         mShadeTransitionController = shadeTransitionController;
         mPowerInteractor = powerInteractor;
         mCommandQueue = commandQueue;
+        commandQueue.addCallback(new CommandQueue.Callbacks() {
+            @Override public void setTopAppHidesStatusBar(boolean hidden) {
+                mAtelierFullscreen = hidden;
+            }
+        });
         mLockscreenUserManager = lockscreenUserManager;
         mStatusBarStateController = sysuiStatusBarStateController;
         mNotifShadeEventSource = notifShadeEventSource;
@@ -183,6 +189,17 @@ class StatusBarNotificationPresenter implements NotificationPresenter, CommandQu
             visualInterruptionDecisionProvider.addCondition(mAlertsDisabledCondition);
             visualInterruptionDecisionProvider.addCondition(mVrModeCondition);
             visualInterruptionDecisionProvider.addFilter(mNeedsRedactionFilter);
+            visualInterruptionDecisionProvider.addFilter(new VisualInterruptionFilter(
+                    Set.of(PEEK), "Atelier fullscreen") {
+                @Override public boolean shouldSuppress(@NonNull NotificationEntry entry) {
+                    return mAtelierFullscreen && !mKeyguardStateController.isShowing()
+                            && com.android.systemui.statusbar.notification.row.AtelierAlert
+                                    .ordinary(entry)
+                            && android.provider.Settings.Secure.getIntForUser(
+                                    context.getContentResolver(), "valky_atelier_alert_quiet",
+                                    0, android.os.UserHandle.USER_CURRENT) == 1;
+                }
+            });
             visualInterruptionDecisionProvider.addCondition(mPanelsDisabledCondition);
             mLockscreenUserManager.setUpWithPresenter(this);
             mGutsManager.setUpWithPresenter(

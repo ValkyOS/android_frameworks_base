@@ -276,6 +276,24 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
     private NotificationEntry mEntry;
     private EntryAdapter mEntryAdapter;
     private boolean mIsBundle;
+    private AtelierAlert mAtelierAlert;
+
+    private boolean useAtelierAlert() {
+        return mAtelierAlert != null && isPinned() && !isOnKeyguard() && !mShowingPublic
+                && !shouldShowPublic() && !mIsSummaryWithChildren && !isChildInGroup()
+                && !isUserSwipingToExpandRow() && !areGutsExposed() && !mExpandAnimationRunning
+                && !mEntryAdapter.isSensitive().getValue()
+                && mEntryAdapter.getSbn() != null && AtelierAlert.ordinary(mEntryAdapter.getSbn().getNotification());
+    }
+
+    public boolean atelierIsland() {
+        return useAtelierAlert() && mAtelierAlert.aroundCamera(this);
+    }
+
+    public int atelierMargin() {
+        return useAtelierAlert() ? mAtelierAlert.margin(this) : 0;
+    }
+
     private String mAppName;
     private NotificationRebindingTracker mRebindingTracker;
     private FalsingManager mFalsingManager;
@@ -1195,6 +1213,8 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
 
     @Override
     public boolean onInterceptTouchEvent(MotionEvent ev) {
+        // Children under the compact surface must not receive invisible action taps.
+        if (useAtelierAlert()) return true;
         // Other parts of the system may intercept and handle all the falsing.
         // Otherwise, if we see motion and follow-on events, try to classify them as a tap.
         if (ev.getActionMasked() != MotionEvent.ACTION_DOWN) {
@@ -1295,6 +1315,8 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
         int intrinsicHeight = getIntrinsicHeight();
         boolean wasAboveShelf = isAboveShelf();
         mPinnedStatus = pinnedStatus;
+        mAtelierAlert = pinnedStatus == PinnedStatus.PinnedBySystem && !isBundle()
+                ? AtelierAlert.create(getContext(), mEntryAdapter, mAppName) : null;
         if (intrinsicHeight != getIntrinsicHeight()) {
             notifyHeightChanged(/* needsAnimation= */ false, "ENR.setPinnedStatus");
         }
@@ -1343,6 +1365,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
      * @return the height of the heads up notification when pinned
      */
     private int getPinnedHeadsUpHeight(boolean atLeastMinHeight) {
+        if (useAtelierAlert()) return mAtelierAlert.height(this);
         if (mIsSummaryWithChildren) {
             return mChildrenContainer.getIntrinsicHeight();
         }
@@ -4287,6 +4310,10 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
 
     @Override
     protected void dispatchDraw(Canvas canvas) {
+        if (useAtelierAlert()) {
+            mAtelierAlert.draw(canvas, this, mPrivateLayout);
+            return;
+        }
         canvas.save();
         if (mExpandingClipPath != null && (mExpandAnimationRunning || mChildIsExpanding)) {
             // If we're launching a notification, let's clip if a clip rounded to the clipPath

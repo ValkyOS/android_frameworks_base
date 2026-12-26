@@ -1100,6 +1100,11 @@ public class StackScrollAlgorithm {
                             "StackScrollAlgorithm.updateHeadsUpStates.scroll");
                 }
             }
+            if (!mIsExpanded && row.atelierIsland() && !ambientState.isDozing()
+                    && !ambientState.isOnKeyguard() && trackedHeadsUpRow == null) {
+                childState.setYTranslation(-ambientState.getStackTopMargin(),
+                        "StackScrollAlgorithm.atelierIsland");
+            }
             if (row.isHeadsUpAnimatingAway() || isCyclingOut) {
                 if (isCyclingOut) {
                     // If the two HUNs in the cycling animation have different heights, we need

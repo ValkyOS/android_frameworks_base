@@ -874,8 +874,9 @@ public class HeadsUpManagerImpl
 
             int[] tmpArray = new int[2];
             topRow.getLocationOnScreen(tmpArray);
-            int minX = tmpArray[0];
-            int maxX = tmpArray[0] + topRow.getWidth();
+            int margin = topRow.atelierMargin();
+            int minX = tmpArray[0] + margin;
+            int maxX = tmpArray[0] + topRow.getWidth() - margin;
             int height = topRow.getIntrinsicHeight();
             if (SceneContainerFlag.isEnabled()) {
                 // Don't stretch touchable region of HUN to screen top, because in flexi, the
@@ -1410,7 +1411,9 @@ public class HeadsUpManagerImpl
 
             FinishTimeUpdater finishTimeCalculator = () -> {
                 RemainingDuration remainingDuration =
-                        mAvalancheController.getDuration(this, mAutoDismissTime);
+                        mAvalancheController.getDuration(this,
+                                com.android.systemui.statusbar.notification.row.AtelierAlert
+                                        .timeout(mContext, mEntry, mAutoDismissTime));
 
                 if (remainingDuration instanceof RemainingDuration.HideImmediately) {
                     if (AvalancheReplaceHunWhenCritical.isEnabled()) {
