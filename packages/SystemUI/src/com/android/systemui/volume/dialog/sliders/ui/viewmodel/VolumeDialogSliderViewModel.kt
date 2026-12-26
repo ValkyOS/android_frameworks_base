@@ -133,6 +133,7 @@ constructor(
                     valueRange = model.levelMin.toFloat()..model.levelMax.toFloat(),
                     icon = icon,
                     label = model.streamLabel(context),
+                    levelFromKey = model.levelFromKey,
                 )
             }
             .stateIn(coroutineScope, SharingStarted.Eagerly, null)

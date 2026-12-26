@@ -13004,6 +13004,7 @@ public class TextView extends View implements ViewTreeObserver.OnPreDrawListener
      * through a thunk.
      */
     void handleTextChanged(CharSequence buffer, int start, int before, int after) {
+        if (mEditor != null) mEditor.onAtelierEdit(buffer, start, before, after);
         sLastCutCopyOrTextChangedTime = 0;
 
         final Editor.InputMethodState ims = mEditor == null ? null : mEditor.mInputMethodState;

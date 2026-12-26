@@ -35,6 +35,7 @@ data class VolumeDialogStreamModel(
     /** You likely need to use [streamLabel] instead. */
     val remoteLabel: String? = null,
     val routedToBluetooth: Boolean = false,
+    val levelFromKey: Boolean = false,
 ) {
     constructor(
         stream: Int,
@@ -45,6 +46,7 @@ data class VolumeDialogStreamModel(
         isActive = isActive,
         isDynamic = legacyState.dynamic,
         level = legacyState.level,
+        levelFromKey = legacyState.levelFromKey,
         levelMin = legacyState.levelMin,
         levelMax = legacyState.levelMax,
         muted = legacyState.muted,

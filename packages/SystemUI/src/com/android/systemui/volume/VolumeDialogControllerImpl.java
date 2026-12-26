@@ -591,6 +591,7 @@ public class VolumeDialogControllerImpl implements VolumeDialogController, Dumpa
         }
         int lastAudibleStreamVolume = getAudioManagerStreamVolume(stream);
         changed |= updateStreamLevelW(stream, lastAudibleStreamVolume);
+        if (fromKey) streamStateW(stream).levelFromKey = true;
         changed |= checkRoutedToBluetoothW(showUI ? AudioManager.STREAM_MUSIC : stream);
         if (changed && sendChanges) {
             mCallbacks.onStateChanged(mState);
@@ -686,6 +687,7 @@ public class VolumeDialogControllerImpl implements VolumeDialogController, Dumpa
         final StreamState ss = streamStateW(stream);
         if (ss.level == level) return false;
         ss.level = level;
+        ss.levelFromKey = false;
         if (isLogWorthy(stream)) {
             Events.writeEvent(Events.EVENT_LEVEL_CHANGED, stream, level);
         }

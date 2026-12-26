@@ -712,6 +712,7 @@ public class Editor {
     }
 
     void onAttachedToWindow() {
+        updateAtelierEffects(mTextView.isFocused());
         if (mShowErrorAfterAttach) {
             showError();
             mShowErrorAfterAttach = false;
@@ -748,6 +749,7 @@ public class Editor {
     }
 
     void onDetachedFromWindow() {
+        updateAtelierEffects(false);
         getPositionListener().removeSubscriber(mCursorAnchorInfoNotifier);
 
         if (mError != null) {
@@ -1007,6 +1009,7 @@ public class Editor {
             return true;
         }
         final long showCursorDelta = SystemClock.uptimeMillis() - mShowCursor;
+        if (mAtelierBlink && canAnimateTyping() && mDrawableForCursor != null) return true;
         return showCursorDelta % (2L * mBlinkInterval) < mBlinkInterval;
     }
 
@@ -1584,6 +1587,7 @@ public class Editor {
     }
 
     void onFocusChanged(boolean focused, int direction) {
+        updateAtelierEffects(focused);
         if (TextView.DEBUG_CURSOR) {
             logCursor("onFocusChanged", "focused=%s", focused);
         }
@@ -1750,6 +1754,7 @@ public class Editor {
     }
 
     void onWindowFocusChanged(boolean hasWindowFocus) {
+        updateAtelierEffects(hasWindowFocus && mTextView.isFocused());
         if (hasWindowFocus) {
             resumeBlink();
             if (mTextView.hasSelection() && !extractedTextModeWillBeStarted()) {
@@ -2169,8 +2174,16 @@ public class Editor {
         }
 
         if (!shouldDrawHighlightsOnTop) {
+            final boolean fade = mAtelierLetterEnd > 0 && selectionStart == selectionEnd
+                    && prepareAtelierLetter(layout);
+            final int layer = fade ? canvas.saveLayer(null, null) : 0;
             drawLayout(canvas, layout, highlightPaths, highlightPaints, selectionHighlight,
                     selectionHighlightPaint, cursorOffsetVertical, shouldDrawHighlightsOnTop);
+            if (fade) {
+                canvas.drawRect(mAtelierLetterBounds, mAtelierMask);
+                canvas.restoreToCount(layer);
+                mTextView.postInvalidateOnAnimation();
+            }
         }
     }
 
@@ -2373,11 +2386,147 @@ public class Editor {
         return length;
     }
 
+    private boolean mAtelierSlide, mAtelierLetters, mAtelierBlink, mAtelierPositionKnown;
+    private int mAtelierTargetX, mAtelierTargetY, mAtelierLetterEnd;
+    private float mAtelierFromX, mAtelierFromY;
+    private long mAtelierMoveStart, mAtelierLetterStart;
+    private android.graphics.RectF mAtelierLetterBounds;
+    private Paint mAtelierMask;
+
+    private void updateAtelierEffects(boolean focused) {
+        mAtelierPositionKnown = false;
+        mAtelierLetterEnd = 0;
+        final int device = mTextView.getContext().getDeviceId();
+        mAtelierSlide = focused && android.app.AppGlobals.getIntCoreSetting(
+                "valky_cursor_slide", 0, device) == 1;
+        mAtelierLetters = focused && android.app.AppGlobals.getIntCoreSetting(
+                "valky_letter_fade", 0, device) == 1;
+        mAtelierBlink = focused && android.app.AppGlobals.getIntCoreSetting(
+                "valky_cursor_fade", 0, device) == 1;
+    }
+
+    private boolean canAnimateTyping() {
+        return mTextView.isFocused() && mTextView.isEnabled()
+                && mTextView.getText() instanceof android.text.Editable
+                && !mTextView.isAnyPasswordInputType() && !mTextView.hasPasswordTransformationMethod()
+                && android.animation.ValueAnimator.areAnimatorsEnabled();
+    }
+
+    // Only the painted cursor moves. Selection, touch targets and IME coordinates stay exact.
+    private void drawAtelierCursor(Canvas canvas) {
+        final long now = SystemClock.uptimeMillis();
+        final Rect bounds = mDrawableForCursor.getBounds();
+        final int save = canvas.save();
+        if (mAtelierSlide && !mRenderCursorRegardlessTiming) {
+            if (!mAtelierPositionKnown) {
+                mAtelierTargetX = bounds.left;
+                mAtelierTargetY = bounds.top;
+                mAtelierFromX = bounds.left;
+                mAtelierFromY = bounds.top;
+                mAtelierMoveStart = now - 90;
+                mAtelierPositionKnown = true;
+            }
+            float t = Math.min(1f, (now - mAtelierMoveStart) / 90f);
+            float remaining = (1f - t) * (1f - t);
+            float x = mAtelierTargetX + (mAtelierFromX - mAtelierTargetX) * remaining;
+            float y = mAtelierTargetY + (mAtelierFromY - mAtelierTargetY) * remaining;
+            if (bounds.left != mAtelierTargetX || bounds.top != mAtelierTargetY) {
+                mAtelierFromX = x;
+                mAtelierFromY = y;
+                mAtelierTargetX = bounds.left;
+                mAtelierTargetY = bounds.top;
+                mAtelierMoveStart = now;
+            }
+            if (now - mAtelierMoveStart < 90) {
+                canvas.translate(x - bounds.left, y - bounds.top);
+                mTextView.postInvalidateOnAnimation();
+            }
+        } else {
+            mAtelierPositionKnown = false;
+        }
+        int alpha = 255;
+        if (mAtelierBlink && !mRenderCursorRegardlessTiming && mBlinkInterval > 0
+                && mBlinkInterval != ViewConfiguration.NO_BLINK_TEXT_CURSOR_BLINK_INTERVAL_MS) {
+            final long phase = Math.max(0L, now - mShowCursor) % (2L * mBlinkInterval);
+            final int fade = Math.max(1, Math.min(120, mBlinkInterval / 2));
+            final float fraction = Math.min(1f, (mBlinkInterval - phase % mBlinkInterval)
+                    / (float) fade);
+            alpha = Math.round(255 * (phase < mBlinkInterval ? fraction : 1f - fraction));
+            if (fraction < 1f) mTextView.postInvalidateOnAnimation();
+        }
+        if (alpha > 0) {
+            if (alpha < 255) canvas.saveLayerAlpha(bounds.left, bounds.top, bounds.right,
+                    bounds.bottom, alpha);
+            mDrawableForCursor.draw(canvas);
+        }
+        canvas.restoreToCount(save);
+    }
+
+    private long atelierBlinkDelay() {
+        if (!mAtelierBlink || !canAnimateTyping() || mBlinkInterval <= 0
+                || mBlinkInterval == ViewConfiguration.NO_BLINK_TEXT_CURSOR_BLINK_INTERVAL_MS) {
+            return mBlinkInterval;
+        }
+        final long elapsed = Math.max(0L, SystemClock.uptimeMillis() - mShowCursor);
+        final long left = mBlinkInterval - elapsed % mBlinkInterval;
+        final int fade = Math.max(1, Math.min(120, mBlinkInterval / 2));
+        return left > fade ? left - fade + 1 : left;
+    }
+
+    private boolean hasUnsupportedTransformation() {
+        return mTextView.getTransformationMethod() != null
+                && !(mTextView.getTransformationMethod() instanceof
+                        android.text.method.SingleLineTransformationMethod);
+    }
+
+    void onAtelierEdit(CharSequence text, int start, int before, int after) {
+        mAtelierLetterEnd = 0;
+        if (!mAtelierLetters || after != before + 1 || !canAnimateTyping()
+                || hasUnsupportedTransformation() || start + after > text.length()) {
+            return;
+        }
+        // IMEs can replace a composing word on every keystroke. Keep the text and spans intact.
+        final char c = text.charAt(start + after - 1);
+        if (!Character.isLetterOrDigit(c)) return;
+        mAtelierLetterEnd = start + after;
+        mAtelierLetterStart = SystemClock.uptimeMillis();
+    }
+
+    private boolean prepareAtelierLetter(Layout layout) {
+        long age = SystemClock.uptimeMillis() - mAtelierLetterStart;
+        int end = mAtelierLetterEnd;
+        if (age >= 125 || !canAnimateTyping() || end > layout.getText().length()
+                || hasUnsupportedTransformation()) {
+            mAtelierLetterEnd = 0;
+            return false;
+        }
+        int line = layout.getLineForOffset(end - 1);
+        if (layout.getLineForOffset(end) != line || layout.isLevelBoundary(end)
+                || layout.isLevelBoundary(end - 1)) return false;
+        float a = layout.getPrimaryHorizontal(end - 1);
+        float b = layout.getPrimaryHorizontal(end);
+        if (a == b || Math.abs(b - a) > 2 * mTextView.getTextSize()) return false;
+        if (mAtelierMask == null) {
+            mAtelierLetterBounds = new android.graphics.RectF();
+            mAtelierMask = new Paint();
+            mAtelierMask.setBlendMode(android.graphics.BlendMode.DST_OUT);
+        }
+        mAtelierLetterBounds.set(Math.min(a, b), layout.getLineTop(line),
+                Math.max(a, b), layout.getLineBottom(line));
+        mAtelierMask.setAlpha(Math.round(255 * (1f - age / 125f)));
+        return true;
+    }
+
     private void drawCursor(Canvas canvas, int cursorOffsetVertical) {
         final boolean translate = cursorOffsetVertical != 0;
         if (translate) canvas.translate(0, cursorOffsetVertical);
         if (mDrawableForCursor != null) {
-            mDrawableForCursor.draw(canvas);
+            if ((mAtelierSlide || mAtelierBlink) && canAnimateTyping()) {
+                drawAtelierCursor(canvas);
+            } else {
+                mAtelierPositionKnown = false;
+                mDrawableForCursor.draw(canvas);
+            }
         }
         if (translate) canvas.translate(0, -cursorOffsetVertical);
     }
@@ -2993,7 +3142,7 @@ public class Editor {
             // resume blinking unless uncancelled.
             mBlink.uncancel();
             mTextView.removeCallbacks(mBlink);
-            mTextView.postDelayed(mBlink, mBlinkInterval);
+            mTextView.postDelayed(mBlink, atelierBlinkDelay());
         } else {
             if (mBlink != null) mTextView.removeCallbacks(mBlink);
         }
@@ -3025,7 +3174,7 @@ public class Editor {
                     mTextView.invalidateCursorPath();
                 }
 
-                mTextView.postDelayed(this, mBlinkInterval);
+                mTextView.postDelayed(this, atelierBlinkDelay());
             }
         }
 

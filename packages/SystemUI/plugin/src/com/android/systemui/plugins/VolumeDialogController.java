@@ -87,6 +87,7 @@ public interface VolumeDialogController {
 
         public boolean dynamic;
         public int level;
+        public boolean levelFromKey;
         public int levelMin;
         public int levelMax;
         public boolean muted;
@@ -99,6 +100,7 @@ public interface VolumeDialogController {
             final StreamState rt = new StreamState();
             rt.dynamic = dynamic;
             rt.level = level;
+            rt.levelFromKey = levelFromKey;
             rt.levelMin = levelMin;
             rt.levelMax = levelMax;
             rt.muted = muted;

@@ -193,6 +193,10 @@ private fun VolumeDialogSlider(
         interactionSource = interactionSource,
         haptics =
             Haptics.Enabled(
+                animateWithHaptics = !sliderStateModel.levelFromKey ||
+                    android.provider.Settings.Secure.getIntForUser(
+                        context.contentResolver, "valky_volume_key_haptics", 1,
+                        android.os.UserHandle.USER_CURRENT) != 0,
                 hapticsViewModelFactory = hapticsViewModelFactory,
                 hapticConfigs =
                     VolumeHapticsConfigsProvider.continuousConfigs(SliderHapticFeedbackFilter()),

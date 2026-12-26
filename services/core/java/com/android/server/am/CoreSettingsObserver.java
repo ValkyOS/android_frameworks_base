@@ -98,6 +98,10 @@ class CoreSettingsObserver extends ContentObserver {
     static final Map<String, Class<?>> sGlobalSettingToTypeMap = new HashMap<>();
     static final List<DeviceConfigEntry> sDeviceConfigEntries = new ArrayList<>();
     static {
+        // Per-user Atelier preferences. Editors use the process snapshot, never provider I/O.
+        sSecureSettingToTypeMap.put("valky_cursor_slide", int.class);
+        sSecureSettingToTypeMap.put("valky_letter_fade", int.class);
+        sSecureSettingToTypeMap.put("valky_cursor_fade", int.class);
         sSecureSettingToTypeMap.put(Settings.Secure.LONG_PRESS_TIMEOUT, int.class);
         sSecureSettingToTypeMap.put(Settings.Secure.MULTI_PRESS_TIMEOUT, int.class);
         sSecureSettingToTypeMap.put(Settings.Secure.KEY_REPEAT_TIMEOUT_MS, int.class);

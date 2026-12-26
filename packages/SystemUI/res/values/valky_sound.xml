@@ -1,0 +1,6 @@
+<resources>
+    <string name="valky_sound_mode">Sound mode</string>
+    <string name="valky_sound_normal">Sound</string>
+    <string name="valky_sound_vibrate">Vibrate</string>
+    <string name="valky_sound_silent">Silent</string>
+</resources>
