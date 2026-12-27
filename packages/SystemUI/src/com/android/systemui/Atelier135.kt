@@ -18,7 +18,7 @@ object Atelier135 {
     @JvmStatic fun forget(listener: Runnable) { listeners.remove(listener) }
     @JvmStatic fun option(key: String, fallback: Int) = state.value[key] ?: fallback
     @JvmStatic fun start(context: Context) {
-        val keys = listOf("shape","cols","intensity","opacity","mute","player","noseek","cell","count")
+        val keys = listOf("shape","cols","intensity","opacity","mute","player","noseek","cell","count","fp_silent")
         val cr = context.contentResolver
         fun reload() {
             val user = ActivityManager.getCurrentUser()

@@ -18,6 +18,63 @@ import java.util.Locale;
 /** Same renderer in Settings and SystemUI. TextClock owns time, timezone and visibility. */
 public final class AtelierClock extends TextClock {
     public static final String COLORS = "valky_atelier_clock_parts";
+    public static final String ALIGN = "va136_clock_align";
+    public static final String DATE_PLACE = "va136_clock_date";
+    public float previewScale;
+    private int alignment, datePlace;
+
+    public static int wallColor(Context context) {
+        try {
+            android.app.WallpaperManager wm = context.getSystemService(android.app.WallpaperManager.class);
+            android.app.WallpaperColors c = wm.getWallpaperColors(android.app.WallpaperManager.FLAG_LOCK);
+            if (c == null) c = wm.getWallpaperColors(android.app.WallpaperManager.FLAG_SYSTEM);
+            if (c != null) {
+                float[] hsv = new float[3];
+                android.graphics.Color.colorToHSV(c.getPrimaryColor().toArgb(), hsv);
+                boolean light = (c.getColorHints() & android.app.WallpaperColors.HINT_SUPPORTS_DARK_TEXT) != 0;
+                hsv[1] = Math.min(hsv[1], light ? .9f : .32f);
+                hsv[2] = light ? .29f : 1f;
+                return android.graphics.Color.HSVToColor(hsv);
+            }
+        } catch (RuntimeException unavailable) {
+            // A locked profile may not expose its wallpaper.
+        }
+        return 0xffffffff;
+    }
+
+    // Always called on a fresh layout. Preserve dual labels and integral dial markings.
+    public static void arrange(View v, int align, int place, int style) {
+        if (v instanceof AtelierClock face) {
+            face.alignment = align;
+            face.datePlace = place;
+            face.invalidate();
+        } else if (v instanceof android.widget.LinearLayout group) {
+            if (place != 0 && style != 70) {
+                for (int i = 0; i < group.getChildCount(); i++) {
+                    View child = group.getChildAt(i);
+                    if (String.valueOf(child.getTag()).startsWith("date")) {
+                        group.removeViewAt(i);
+                        group.addView(child, place == 1 ? 0 : group.getChildCount());
+                        break;
+                    }
+                }
+            }
+            group.setGravity(android.view.Gravity.TOP | (align < 0 ? android.view.Gravity.LEFT
+                    : align > 0 ? android.view.Gravity.RIGHT : android.view.Gravity.CENTER_HORIZONTAL));
+        }
+    }
+
+    public static void fitText(View v, float zoom, int align) {
+        if (!(v instanceof android.widget.LinearLayout group) || group.getWidth() == 0) return;
+        float margin = 10 * v.getResources().getDisplayMetrics().density;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            float slack = Math.max(0, (group.getWidth() - child.getWidth() * zoom - 2 * margin) / 2);
+            float center = group.getWidth() / 2f + align * slack / Math.max(.5f, zoom);
+            child.setTranslationX(center - child.getLeft() - child.getWidth() / 2f);
+        }
+    }
+
     private static final int LIGHT = 0xfffaf7ff;
     private static final int ICE = 0xffadcaff;
     private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -96,13 +153,15 @@ public final class AtelierClock extends TextClock {
         float height = dial ? 200 : 122;
         float scale = Math.min(getWidth() / w, getHeight() / height);
         c.save();
-        c.translate(getWidth() / 2f, getHeight() / 2f);
+        float room = Math.max(0, getWidth() / Math.max(1f, previewScale > 0 ? previewScale : getScaleX()) - w * scale);
+        c.translate(getWidth() / 2f + alignment * room * .44f, getHeight() / 2f);
         c.scale(scale, scale);
         if (dial) {
             dial(c, h, m, swiss);
         } else {
             if (!DateFormat.is24HourFormat(getContext())) h = (h + 11) % 12 + 1;
             boolean dots = "dots".equals(getTag());
+            if (datePlace == 1) c.translate(0, 30);
             for (int i = 0; i < 4; i++) {
                 int value = i < 2 ? h : m;
                 int digit = i % 2 == 0 ? value / 10 : value % 10;
@@ -115,7 +174,7 @@ public final class AtelierClock extends TextClock {
             c.drawCircle(0, -25, 4, ink);
             fill(minute);
             c.drawCircle(0, -5, 4, ink);
-            label(c, DateFormat.format("EEE, d MMM", now).toString(), 0, 51, 16, date);
+            label(c, DateFormat.format("EEE, d MMM", now).toString(), 0, datePlace == 1 ? -76 : 51, 16, date);
         }
         c.restore();
     }

@@ -85,6 +85,10 @@ constructor(
 
     private val playSuccessHapticOnDeviceEntryFromBiometricSource: Flow<Unit> =
         deviceEntrySourceInteractor.deviceEntryFromBiometricSource
+            .filter { source ->
+                source != com.android.systemui.keyguard.shared.model.BiometricUnlockSource.FINGERPRINT_SENSOR ||
+                    com.android.systemui.Atelier135.option("fp_silent", 0) == 0
+            }
             .sample(
                 combine(
                     powerButtonSideFpsEnrolled,

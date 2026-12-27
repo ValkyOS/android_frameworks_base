@@ -45,6 +45,8 @@ class ClockStyle @JvmOverloads constructor(
     private val handler = Handler(Looper.getMainLooper())
     private val random = java.util.Random()
 
+    private var horizontal = 0
+    private var datePlace = 0
     private var currentClockView: View? = null
     private var clockStub: ViewStub? = null
     private var clockContainer: ViewGroup? = null
@@ -74,7 +76,10 @@ class ClockStyle @JvmOverloads constructor(
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
-                Intent.ACTION_SCREEN_ON -> forceTimeUpdate()
+                Intent.ACTION_SCREEN_ON -> {
+                    if (colorMode == "wallpaper") applyClockColors()
+                    forceTimeUpdate()
+                }
                 Intent.ACTION_TIME_TICK,
                 Intent.ACTION_TIME_CHANGED,
                 DOZE_PULSE_ACTION -> onTimeChanged()
@@ -131,6 +136,8 @@ class ClockStyle @JvmOverloads constructor(
             CLOCK_COLOR_MODE_KEY,
             CLOCK_CUSTOM_COLOR_KEY,
             CLOCK_TEXT_OPACITY_KEY,
+            AtelierClock.ALIGN,
+            AtelierClock.DATE_PLACE,
             AtelierClock.COLORS,
             CLOCK_FRAME_MARGIN_TOP_KEY,
             CLOCK_SIZE_KEY,
@@ -201,6 +208,11 @@ class ClockStyle @JvmOverloads constructor(
                 clockOpacity = parseInteger(newValue, DEFAULT_OPACITY)
                     .coerceIn(0, 100)
                 applyClockAlpha()
+            }
+            AtelierClock.ALIGN, AtelierClock.DATE_PLACE -> {
+                if (key == AtelierClock.ALIGN) horizontal = parseInteger(newValue, 0).coerceIn(-1, 1)
+                else datePlace = parseInteger(newValue, 0).coerceIn(0, 2)
+                if (currentClockView != null && clockStyle in 68..75) updateClockView()
             }
             AtelierClock.COLORS -> {
                 partColors = newValue
@@ -339,6 +351,9 @@ class ClockStyle @JvmOverloads constructor(
             }
 
             currentClockView?.let { view ->
+                if (clockStyle in 68..75) {
+                    AtelierClock.arrange(view, horizontal, datePlace, clockStyle)
+                }
                 cacheClockViews(view)
                 disableClippingOnParents(view)
 
@@ -412,6 +427,7 @@ class ClockStyle @JvmOverloads constructor(
         COLOR_MODE_ACCENT -> context.getColor(
             resources.getIdentifier("system_accent1_100", "color", "android")
         )
+        "wallpaper" -> AtelierClock.wallColor(context)
         COLOR_MODE_CUSTOM -> customColor
         else -> context.getColor(android.R.color.white)
     }
@@ -505,6 +521,7 @@ class ClockStyle @JvmOverloads constructor(
         val scale = getScaleFactor()
         view.scaleX = scale
         view.scaleY = scale
+        if (clockStyle in 68..71) AtelierClock.fitText(view, scale, horizontal)
         view.pivotX = view.width / 2f
         view.pivotY = 0f
         disableClippingOnParents(view)

@@ -1291,7 +1291,14 @@ public class Notifier {
     };
 
     private void playChargingStartedFeedback(@UserIdInt int userId, boolean wireless) {
-        if (!isChargingFeedbackEnabled(userId)) {
+        final boolean soundEnabled = Settings.Secure.getIntForUser(mContext.getContentResolver(),
+                Settings.Secure.CHARGING_SOUNDS_ENABLED, 1, userId) != 0;
+        // Keep the legacy master switch until the user explicitly separates the two.
+        final boolean vibrateEnabled = (soundEnabled || Settings.Secure.getIntForUser(
+                mContext.getContentResolver(), "va136_independent_charge", 0, userId) != 0)
+                && Settings.Secure.getIntForUser(mContext.getContentResolver(),
+                        Settings.Secure.CHARGING_VIBRATION_ENABLED, 1, userId) != 0;
+        if ((!soundEnabled && !vibrateEnabled) || !isChargingFeedbackEnabled(userId)) {
             return;
         }
 
@@ -1304,14 +1311,16 @@ public class Notifier {
         // vibrate & play sound on a background thread
         mBackgroundExecutor.execute(() -> {
             // vibrate
-            final boolean vibrate = Settings.Secure.getIntForUser(mContext.getContentResolver(),
-                    Settings.Secure.CHARGING_VIBRATION_ENABLED, 1, userId) != 0;
-            if (vibrate) {
+            if (vibrateEnabled) {
                 mVibrator.vibrate(Process.SYSTEM_UID, mContext.getOpPackageName(),
                         CHARGING_VIBRATION_EFFECT, /* reason= */ "Charging started",
                         HARDWARE_FEEDBACK_VIBRATION_ATTRIBUTES);
             }
 
+            if (!soundEnabled) {
+                mIsPlayingChargingStartedFeedback.set(false);
+                return;
+            }
             // play sound
             final String soundPath = Settings.Global.getString(mContext.getContentResolver(),
                     wireless ? Settings.Global.WIRELESS_CHARGING_STARTED_SOUND
@@ -1366,14 +1375,12 @@ public class Notifier {
     }
 
     private boolean isChargingFeedbackEnabled(@UserIdInt int userId) {
-        final boolean enabled = Settings.Secure.getIntForUser(mContext.getContentResolver(),
-                Settings.Secure.CHARGING_SOUNDS_ENABLED, 1, userId) != 0;
         final boolean dndOff = Settings.Global.getInt(mContext.getContentResolver(),
                 Settings.Global.ZEN_MODE, Settings.Global.ZEN_MODE_IMPORTANT_INTERRUPTIONS)
                 == Settings.Global.ZEN_MODE_OFF;
         final boolean silentMode = mAudioManager.getRingerModeInternal()
                 == AudioManager.RINGER_MODE_SILENT;
-        return enabled && dndOff && !silentMode;
+        return dndOff && !silentMode;
     }
 
     private void notifyWakeLockListener(IWakeLockCallback callback, String tag, boolean isEnabled,
