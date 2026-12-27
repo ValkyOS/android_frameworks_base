@@ -20,6 +20,24 @@ public final class PrismTrack {
         return vertical && (kind == 1 || kind == 4 || kind == 7) && v > .22f ? INK : WHITE;
     }
 
+    public void drawBrightness(Canvas c, float w, float h, int kind, float progress,
+            int accent, boolean percent, boolean rtl) {
+        if (w <= 0 || h <= 0) return;
+        draw(c, w, h, kind, progress, accent, percent, false, rtl);
+        float scale = Math.min(h / 52f, w / 120f);
+        int save = c.save();
+        c.translate(rtl ? w - 17 * scale : 17 * scale, h / 2f);
+        c.scale(scale, scale);
+        p.setColor(WHITE);
+        p.setStyle(Paint.Style.FILL);
+        c.drawCircle(0, 0, 4.5f, p);
+        for (int ray = 0; ray < 8; ray++) {
+            c.drawRoundRect(-.9f, -10, .9f, -6.8f, .9f, .9f, p);
+            c.rotate(45);
+        }
+        c.restoreToCount(save);
+    }
+
     public void draw(Canvas c, float w, float h, int kind, float progress, int accent,
             boolean percent, boolean vertical, boolean rtl) {
         if (w <= 0 || h <= 0) return;

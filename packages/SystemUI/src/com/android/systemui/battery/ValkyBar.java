@@ -42,7 +42,8 @@ public final class ValkyBar extends View {
     private final Handler mHandler = new Handler(Looper.getMainLooper());
     private final Runnable mTimeout = this::dismiss;
     private int mOriginalWidth;
-    private int mWing;
+    private int mPhysical;
+    private final Paint mRim = new Paint(Paint.ANTI_ALIAS_FLAG);
     private int mConnection = -1;
     private float mLevel;
     private boolean mShowing;
@@ -50,7 +51,7 @@ public final class ValkyBar extends View {
 
     private static final String[] PREFS = {"valky_atelier_timer", "valky_atelier_watch",
             "valky_atelier_record", "valky_atelier_priority", "valky_atelier_accent",
-            "valky_atelier_motion"};
+            "valky_atelier_motion", KEY + "_width", KEY + "_glow"};
     private final Runnable mRefresh = this::updateCapsule;
     private final int[] mPrefs = new int[PREFS.length];
     private int mUser;
@@ -233,14 +234,38 @@ public final class ValkyBar extends View {
     public int widthForCutout(int original, int physical) {
         if (original <= 0) reportRecording(false);
         mOriginalWidth = original;
-        mWing = Math.round(30 * getResources().getDisplayMetrics().density)
-                + Math.max(0, physical - original + 1) / 2;
+        mPhysical = Math.max(original, physical);
         return currentWidth();
     }
 
+    // Only resize the wings. The physical camera stays clear at every setting.
     private int currentWidth() {
         if (mOriginalWidth <= 0) return mOriginalWidth;
-        return mOriginalWidth + 2 * Math.round(mWing * mExpansion);
+        int percent = mPrefs[6] == 0 ? 92 : Math.max(70, Math.min(100, mPrefs[6]));
+        float dp = getResources().getDisplayMetrics().density;
+        int wing = Math.round(30 * dp * percent / 92f);
+        return mOriginalWidth + 2 * Math.round((wing +
+                (mPhysical - mOriginalWidth + 1) / 2) * mExpansion);
+    }
+
+    private void drawRim(Canvas canvas, float radius) {
+        if (mPrefs[7] != 1 || mMode == NONE || mExpansion < .96f) return;
+        boolean animate = motion() && isShown() && getWindowVisibility() == VISIBLE
+                && getDisplay() != null && getDisplay().getState() == android.view.Display.STATE_ON;
+        double phase = SystemClock.uptimeMillis() * Math.PI / 1600;
+        float alpha = animate ? (float) (.72 + .27 * Math.sin(phase)) : .88f;
+        mRim.setStyle(Paint.Style.STROKE);
+        mRim.setColor(mMode == RECORD ? 0xffff686b : mAccent);
+        float d = getResources().getDisplayMetrics().density;
+        for (int i = 5; i >= 0; i--) {
+            float stroke = (1.2f + i * 2) * d;
+            mRim.setStrokeWidth(stroke);
+            mRim.setAlpha(Math.round(alpha * (i == 0 ? 245 : 38f / i)));
+            float inset = .65f * d;
+            canvas.drawRoundRect(inset, inset - radius, getWidth() - inset, radius - inset,
+                    radius, radius, mRim);
+        }
+        if (animate) postInvalidateDelayed(64);
     }
 
     private void resize() {
@@ -333,6 +358,8 @@ public final class ValkyBar extends View {
                 && isAttachedToWindow() && getWindowVisibility() == VISIBLE);
         if (mExpansion <= 0 || mOriginalWidth <= 0 || getWidth() <= mOriginalWidth) return;
         float unit = Math.min(getResources().getDisplayMetrics().density, getHeight() / 24f);
+        // Fit artwork, time and recording indicator in narrower wings.
+        if (mExpansion >= .96f) unit = Math.min(unit, (getWidth() - mPhysical) / 60f);
         if (unit <= 0) return;
         float half = getWidth() / (2f * unit);
         float radius = Math.min(half, getHeight() / (2f * unit));
@@ -343,6 +370,7 @@ public final class ValkyBar extends View {
         canvas.drawRoundRect(0, -radius * unit, getWidth(), radius * unit,
                 radius * unit, radius * unit, mPaint);
         mPaint.setShader(null);
+        drawRim(canvas, radius * unit);
         canvas.scale(unit, unit);
         if (mMode == NONE || mExpansion < .96f) {
             mPaint.setShader(gradient);

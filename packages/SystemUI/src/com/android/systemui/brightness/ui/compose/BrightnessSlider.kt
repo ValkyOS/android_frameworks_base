@@ -16,6 +16,9 @@
 
 package com.android.systemui.brightness.ui.compose
 
+import androidx.compose.ui.graphics.nativeCanvas
+import com.android.systemui.volume.dialog.sliders.ui.PrismTrack
+import com.android.systemui.volume.dialog.sliders.ui.atelierSlider
 import android.content.ContentResolver
 import android.content.Context
 import android.database.ContentObserver
@@ -211,6 +214,8 @@ fun BrightnessSlider(
         }
     }
 
+    val prism = atelierSlider(context, brightness = true)
+    val prismTrack = remember { PrismTrack() }
     val cr = context.contentResolver
     val hasAutoBrightness = context.resources.getBoolean(
         com.android.internal.R.bool.config_automatic_brightness_available
@@ -266,6 +271,18 @@ fun BrightnessSlider(
                 Modifier
                     .weight(1f)
                     .sysuiResTag("slider")
+                    // Keep Material's drag, haptics, semantics and auto-brightness control.
+                    .drawWithContent {
+                        if (prism.style == 0 || !enabled || isRestricted || overriddenByAppState) {
+                            drawContent()
+                        } else {
+                            val span = (valueRange.last - valueRange.first).coerceAtLeast(1)
+                            val fraction = (value - valueRange.first).toFloat() / span
+                            prismTrack.drawBrightness(drawContext.canvas.nativeCanvas, size.width,
+                                size.height, prism.style, fraction, prism.color, prism.percent,
+                                layoutDirection == LayoutDirection.Rtl)
+                        }
+                    }
                     .semantics(mergeDescendants = true) {
                         this.text = AnnotatedString(contentDescription)
                     }

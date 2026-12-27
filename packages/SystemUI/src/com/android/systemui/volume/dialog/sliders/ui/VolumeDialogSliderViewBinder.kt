@@ -116,20 +116,10 @@ private fun VolumeDialogSlider(
         android.provider.Settings.Secure.getIntForUser(context.contentResolver,
             "valky_atelier_volume", 0, android.os.UserHandle.USER_CURRENT)
     }
-    val accent = remember(context, style) {
-        androidx.compose.ui.graphics.Color(android.provider.Settings.Secure.getIntForUser(
-            context.contentResolver, "valky_atelier_volume_color", 0xffadcaff.toInt(),
-            android.os.UserHandle.USER_CURRENT) or 0xff000000.toInt())
-    }
-    val pillar = remember(context) {
-        android.provider.Settings.Secure.getIntForUser(context.contentResolver,
-            "valky_atelier_volume_pillar", 0, android.os.UserHandle.USER_CURRENT)
-            .takeIf { it in 1..8 } ?: 0
-    }
-    val percent = remember(context) {
-        android.provider.Settings.Secure.getIntForUser(context.contentResolver,
-            "valky_atelier_volume_percent", 1, android.os.UserHandle.USER_CURRENT) != 0
-    }
+    val prism = atelierSlider(context, brightness = false)
+    val accent = androidx.compose.ui.graphics.Color(prism.color)
+    val pillar = prism.style
+    val percent = prism.percent
     val colors =
         if (style in 1..3) {
             val active = when (style) {

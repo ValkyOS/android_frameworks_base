@@ -126,7 +126,7 @@ final class AtelierEdges {
             paint.setColor(color);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeCap(Paint.Cap.ROUND);
-            paint.setStrokeWidth(width * getResources().getDisplayMetrics().density);
+            paint.setStrokeWidth(width * .5f * getResources().getDisplayMetrics().density);
             animation.setDuration(ms);
             animation.setInterpolator(new LinearInterpolator());
             animation.addUpdateListener(a -> invalidate());
@@ -141,6 +141,21 @@ final class AtelierEdges {
             measure.setPath(outline, true);
         }
 
+        private void glow(android.graphics.Canvas c, android.graphics.Path path,
+                android.graphics.Paint p) {
+            float width = p.getStrokeWidth();
+            int alpha = p.getAlpha();
+            float d = getResources().getDisplayMetrics().density;
+            for (int i = 7; i > 0; i--) {
+                p.setStrokeWidth(width + i * 8f * d);
+                p.setAlpha(Math.round(alpha * .19f * (8 - i) / 7f));
+                c.drawPath(path, p);
+            }
+            p.setAlpha(alpha);
+            p.setStrokeWidth(width);
+            c.drawPath(path, p);
+        }
+
         @Override protected void onDraw(Canvas c) {
             float p = animation.getAnimatedFraction();
             if (mode == 2) {
@@ -151,11 +166,11 @@ final class AtelierEdges {
                 if (start < 0) measure.getSegment(length + start, length, trail, true);
                 measure.getSegment(Math.max(0, start), end, trail, true);
                 paint.setAlpha((int) (255 * Math.min(1, (1 - p) * 8)));
-                c.drawPath(trail, paint);
+                glow(c, trail, paint);
             } else {
                 double wave = Math.sin(Math.PI * p * (mode == 1 ? 3 : 1));
                 paint.setAlpha((int) (255 * wave * wave));
-                c.drawPath(outline, paint);
+                glow(c, outline, paint);
             }
         }
     }
