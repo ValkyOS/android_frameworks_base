@@ -33,6 +33,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -536,6 +537,7 @@ fun BatteryBody(
     modifier: Modifier = Modifier,
     contentDescription: String = "",
 ) {
+    val atelierCell = com.android.systemui.Atelier135.state.collectAsState().value["cell"]
     Canvas(modifier = modifier, contentDescription = contentDescription) {
         val rtl = layoutDirection == LayoutDirection.Rtl
 
@@ -558,7 +560,24 @@ fun BatteryBody(
 
         val s = pathSpec.scaleTo(size.width, size.height)
         scale(scale = s, pivot = Offset.Zero) {
-            if (isFull) {
+            if (atelierCell == 1 || atelierCell == 2) {
+                val w = BatteryFrame.innerWidth
+                val h = BatteryFrame.innerHeight
+                val capsule = atelierCell == 2
+                val radius = CornerRadius(if (capsule) h / 2 else h * .23f)
+                val body = Size(w, h)
+                drawRoundRect(frameColor, size = body, cornerRadius = radius)
+                if (!capsule) {
+                    drawRoundRect(colors.fill, topLeft = Offset(w + .45f, h * .32f),
+                        size = Size(1.1f, h * .36f), cornerRadius = CornerRadius(.5f))
+                    drawRoundRect(colors.fill.copy(alpha = .65f), size = body,
+                        cornerRadius = radius, style = androidx.compose.ui.graphics.drawscope.Stroke(.75f))
+                }
+                val fill = if (isFull) w else w * (level ?: 0).coerceIn(0, 100) / 100f
+                clipRect(if (rtl) w - fill else 0f, 0f, if (rtl) w else fill, h) {
+                    drawRoundRect(colors.fill, size = body, cornerRadius = radius)
+                }
+            } else if (isFull) {
                 // If full, the frameColor is already the fill color.
                 drawPath(pathSpec.path, frameColor)
             } else {

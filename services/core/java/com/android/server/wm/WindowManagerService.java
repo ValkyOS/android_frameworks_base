@@ -6102,6 +6102,8 @@ public class WindowManagerService extends IWindowManager.Stub
         mSystemReady = true;
         mAnimatorScale.onSystemReady();
         mPolicy.systemReady();
+        AtelierGestures atelier = new AtelierGestures(mContext);
+        registerPointerEventListener(atelier::pointer, android.view.Display.DEFAULT_DISPLAY);
         mRoot.forAllDisplayPolicies(DisplayPolicy::systemReady);
         mSnapshotController.systemReady();
         mAppCompatCameraPolicy.start();

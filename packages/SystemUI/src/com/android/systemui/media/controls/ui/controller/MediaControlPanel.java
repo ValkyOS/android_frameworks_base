@@ -322,7 +322,42 @@ public class MediaControlPanel {
     /**
      * Clean up seekbar and controller when panel is destroyed
      */
+    private final Runnable mAtelierRefresh = () -> refreshAtelier();
+    private int mLastPlayer = -1;
+    private int mLastSeek = -1;
+
+    private void refreshAtelier() {
+        if (mMediaViewHolder == null) return;
+        int style = com.android.systemui.Atelier135.option("player", 0);
+        int hide = com.android.systemui.Atelier135.option("noseek", 0);
+        if (style == mLastPlayer && hide == mLastSeek) return;
+        mLastPlayer = style;
+        mLastSeek = hide;
+        applyAtelier();
+        updateSeekBarVisibility();
+        mMediaViewController.refreshState();
+    }
+
+    private void applyAtelier() {
+        if (mMediaViewHolder == null) return;
+        int style = com.android.systemui.Atelier135.option("player", 0);
+        ImageView cover = mMediaViewHolder.getAlbumView();
+        cover.setImageAlpha(style == 3 ? 0 : style == 2 ? 96 : style == 4 ? 150 : 255);
+        cover.setRenderEffect(style == 1
+                ? android.graphics.RenderEffect.createBlurEffect(30f, 30f,
+                        android.graphics.Shader.TileMode.CLAMP) : null);
+        View player = mMediaViewHolder.getPlayer();
+        player.setOutlineProvider(style == 4 ? new android.view.ViewOutlineProvider() {
+            @Override public void getOutline(View v, android.graphics.Outline out) {
+                out.setRoundRect(0, 0, v.getWidth(), v.getHeight(), v.getHeight() * .5f);
+            }
+        } : android.view.ViewOutlineProvider.BACKGROUND);
+        player.invalidateOutline();
+        mMediaViewHolder.getSeekBar().invalidate();
+    }
+
     public void onDestroy() {
+        com.android.systemui.Atelier135.forget(mAtelierRefresh);
         if (mSeekBarObserver != null) {
             mSeekBarViewModel.getProgress().removeObserver(mSeekBarObserver);
         }
@@ -425,6 +460,8 @@ public class MediaControlPanel {
     /** Attaches the player to the player view holder. */
     public void attachPlayer(MediaViewHolder vh) {
         mMediaViewHolder = vh;
+        com.android.systemui.Atelier135.watch(mAtelierRefresh);
+        applyAtelier();
         TransitionLayout player = vh.getPlayer();
 
         mSeekBarObserver = new SeekBarObserver(vh);
@@ -562,6 +599,7 @@ public class MediaControlPanel {
 
         boolean isSongUpdated = bindSongMetadata(data);
         bindArtworkAndColors(data, key, isSongUpdated);
+        applyAtelier();
 
         // TODO: We don't need to refresh this state constantly, only if the state actually changed
         // to something which might impact the measurement
@@ -1140,10 +1178,11 @@ public class MediaControlPanel {
     private void updateSeekBarVisibility() {
         ConstraintSet expandedSet = mMediaViewController.getExpandedLayout();
         expandedSet.setVisibility(R.id.media_progress_bar, getSeekBarVisibility());
-        expandedSet.setAlpha(R.id.media_progress_bar, mIsSeekBarEnabled ? 1.0f : 0.0f);
+        expandedSet.setAlpha(R.id.media_progress_bar, getSeekBarVisibility() == ConstraintSet.VISIBLE ? 1.0f : 0.0f);
     }
 
     private int getSeekBarVisibility() {
+        if (com.android.systemui.Atelier135.option("noseek", 0) == 1) return ConstraintSet.INVISIBLE;
         if (mIsSeekBarEnabled) {
             return ConstraintSet.VISIBLE;
         }

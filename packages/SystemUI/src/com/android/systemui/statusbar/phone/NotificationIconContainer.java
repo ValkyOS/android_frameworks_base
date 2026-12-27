@@ -129,6 +129,39 @@ public class NotificationIconContainer extends ViewGroup {
     private int mThemedTextColorPrimaryInverse;
     private boolean mUseIncreasedIconScale;
     private String mLogTag = "none";
+    private final android.graphics.Paint mCountInk =
+            new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+    private final Runnable mRefreshCount = this::invalidate;
+
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        com.android.systemui.Atelier135.watch(mRefreshCount);
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        com.android.systemui.Atelier135.forget(mRefreshCount);
+        super.onDetachedFromWindow();
+    }
+
+    @Override protected void dispatchDraw(Canvas canvas) {
+        super.dispatchDraw(canvas);
+        if (!mLogTag.startsWith("statusbar[") || getChildCount() < 1
+                || com.android.systemui.Atelier135.option("count", 0) != 1) return;
+        View first = getChildAt(0);
+        if (first.getAlpha() < .9f || first.getVisibility() != VISIBLE) return;
+        float d = getResources().getDisplayMetrics().density;
+        float x = Math.min(getWidth() - 6*d, Math.max(6*d, first.getX() +
+                (isLayoutRtl() ? 5*d : first.getWidth() - 5*d)));
+        float y = Math.max(6*d, getHeight()*.29f);
+        mCountInk.setColor(0xffb32345);
+        canvas.drawCircle(x, y, 6*d, mCountInk);
+        mCountInk.setColor(0xffffffff);
+        mCountInk.setTextAlign(android.graphics.Paint.Align.CENTER);
+        mCountInk.setTextSize((getChildCount() > 9 ? 7 : 9)*d);
+        mCountInk.setFakeBoldText(true);
+        canvas.drawText(getChildCount() > 9 ? "9+" : Integer.toString(getChildCount()),
+                x, y - (mCountInk.ascent() + mCountInk.descent())/2, mCountInk);
+    }
 
     public NotificationIconContainer(Context context, AttributeSet attrs) {
         super(context, attrs);

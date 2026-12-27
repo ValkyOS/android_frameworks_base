@@ -666,6 +666,7 @@ public class GestureLauncherService extends SystemService {
             outLaunched.value = false;
             return false;
         }
+        boolean launchTorch = false;
         boolean launchCamera = false;
         boolean launchWallet = false;
         boolean launchEmergencyGesture = false;
@@ -723,7 +724,13 @@ public class GestureLauncherService extends SystemService {
                     }
                 }
             }
-            if (mCameraDoubleTapPowerEnabled
+            if (!launchEmergencyGesture && powerTapInterval < POWER_DOUBLE_TAP_MAX_TIME_MS
+                    && mPowerButtonConsecutiveTaps == DOUBLE_POWER_TAP_COUNT_THRESHOLD
+                    && isUserSetupComplete()
+                    && com.android.server.wm.AtelierGestures.powerTorch()) {
+                launchTorch = true;
+                intercept = interactive;
+            } else if (mCameraDoubleTapPowerEnabled
                     && powerTapInterval < POWER_DOUBLE_TAP_MAX_TIME_MS
                     && mPowerButtonConsecutiveTaps == DOUBLE_POWER_TAP_COUNT_THRESHOLD) {
                 launchCamera = true;
@@ -775,7 +782,7 @@ public class GestureLauncherService extends SystemService {
                 mPowerButtonSlowConsecutiveTaps);
         mMetricsLogger.histogram("power_double_tap_interval", (int) powerTapInterval);
 
-        outLaunched.value = launchCamera || launchEmergencyGesture || launchWallet;
+        outLaunched.value = launchTorch || launchCamera || launchEmergencyGesture || launchWallet;
         // Intercept power key event if the press is part of a gesture (camera, eGesture) and the
         // user has completed setup.
         return intercept && isUserSetupComplete();

@@ -25,6 +25,7 @@ import com.android.systemui.util.kotlin.emitOnStart
 import com.android.systemui.util.kotlin.mapDirect
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 
 @SysUISingleton
 class QSColumnsRepository
@@ -44,6 +45,12 @@ constructor(
     val columns: Flow<Int> =
         configurationRepository.onConfigurationChange.emitOnStart().mapDirect {
             resources.getInteger(R.integer.quick_settings_infinite_grid_num_columns)
+        }.combine(com.android.systemui.Atelier135.state) { standard, options ->
+            when (options["cols"]) {
+                1 -> 4
+                2 -> 5
+                else -> standard
+            }
         }
     val defaultColumns: Int =
         resources.getInteger(R.integer.quick_settings_infinite_grid_num_columns)

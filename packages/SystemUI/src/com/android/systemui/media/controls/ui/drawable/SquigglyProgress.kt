@@ -132,6 +132,13 @@ class SquigglyProgress : Drawable() {
     }
 
     private fun drawTraced(canvas: Canvas) {
+        val style = com.android.systemui.Atelier135.option("player", 0)
+        val waveLength = this.waveLength * (if (style == 2) 1.6f else 1f)
+        val lineAmplitude = this.lineAmplitude * when (style) {
+            2 -> 1.45f
+            3 -> 0f
+            else -> 1f
+        }
         if (animate) {
             invalidateSelf()
             val now = SystemClock.uptimeMillis()

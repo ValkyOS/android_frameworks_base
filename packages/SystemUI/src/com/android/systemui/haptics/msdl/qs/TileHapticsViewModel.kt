@@ -95,7 +95,7 @@ constructor(
                     TileHapticsState.NO_HAPTICS -> null
                 }
             tokenToPlay?.let {
-                msdlPlayer.playToken(it)
+                if (com.android.systemui.Atelier135.option("mute", 0) != 1) msdlPlayer.playToken(it)
                 resetStates()
             }
         }

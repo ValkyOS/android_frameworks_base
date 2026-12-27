@@ -291,7 +291,8 @@ constructor(
 
     /** Get the constraintSet for a given expansion */
     private fun constraintSetForExpansion(expansion: Float): ConstraintSet =
-        if (expansion > 0) expandedLayout else collapsedLayout
+        if (expansion > 0 && (isGutsVisible || com.android.systemui.Atelier135.option("player", 0) != 4))
+            expandedLayout else collapsedLayout
 
     /** Set the height of UMO background constraints. */
     private fun setBackgroundHeights(height: Int) {

@@ -25,6 +25,8 @@ import android.service.quicksettings.Tile.STATE_ACTIVE
 import android.service.quicksettings.Tile.STATE_INACTIVE
 import androidx.annotation.VisibleForTesting
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.unit.dp
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -176,8 +178,20 @@ fun ContentScope.Tile(
             }
 
         // TODO(b/361789146): Draw the shapes instead of clipping
-        val tileShape by TileDefaults.animateTileShapeAsState(uiState)
-        val animatedColor by animateColorAsState(colors.background, label = "QSTileBackgroundColor")
+        val atelier by com.android.systemui.Atelier135.state.collectAsState()
+        val stockShape by TileDefaults.animateTileShapeAsState(uiState)
+        val tileShape = when (atelier["shape"]) {
+            1 -> RoundedCornerShape(50)
+            2 -> RoundedCornerShape(18.dp)
+            3 -> RoundedCornerShape(9.dp)
+            else -> stockShape
+        }
+        val activeTint = if (uiState.visualState == STATE_ACTIVE) {
+            val strength = (atelier["intensity"] ?: 100).coerceIn(60, 100) / 100f
+            androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.surfaceVariant,
+                colors.background, strength)
+        } else colors.background
+        val animatedColor by animateColorAsState(activeTint, label = "QSTileBackgroundColor")
         val isDualTarget = uiState.handlesToggleClick
         val interactionSource = remember { MutableInteractionSource() }
 

@@ -1406,6 +1406,13 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
     }
 
     private void updateScrimColor(View scrim, float alpha, int tint) {
+        if (mState == ScrimState.UNLOCKED && mQsExpansion > 0f
+                && !mIsBouncerToGoneTransitionRunning
+                && (scrim == mScrimBehind || scrim == mNotificationsScrim)) {
+            float opacity = MathUtils.constrain(
+                    com.android.systemui.Atelier135.option("opacity", 100), 75, 100) / 100f;
+            alpha *= MathUtils.lerp(1f, opacity, mQsExpansion);
+        }
         alpha = Math.max(0, Math.min(1.0f, alpha));
         if (scrim instanceof ScrimView scrimView) {
             if (DEBUG_MODE) {
