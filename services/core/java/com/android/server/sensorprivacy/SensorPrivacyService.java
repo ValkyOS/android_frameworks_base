@@ -201,7 +201,7 @@ public final class SensorPrivacyService extends SystemService {
 
     List<String> mCameraPrivacyAllowlist = new ArrayList<String>();
 
-    private int mCurrentUser = USER_NULL;
+    private volatile int mCurrentUser = USER_NULL;
 
     public SensorPrivacyService(Context context) {
         super(context);
@@ -239,6 +239,7 @@ public final class SensorPrivacyService extends SystemService {
             mSensorPrivacyServiceImpl.registerSettingsObserver();
         } else if (phase == PHASE_ACTIVITY_MANAGER_READY) {
             mCameraPrivacyLightController = new CameraPrivacyLightController(mContext);
+            mSensorPrivacyServiceImpl.mHandler.post(mSensorPrivacyServiceImpl::startIdleTimeouts);
         }
     }
 
@@ -247,6 +248,7 @@ public final class SensorPrivacyService extends SystemService {
         if (mCurrentUser == USER_NULL) {
             mCurrentUser = user.getUserIdentifier();
             mSensorPrivacyServiceImpl.userSwitching(USER_NULL, user.getUserIdentifier());
+            mSensorPrivacyServiceImpl.mHandler.post(mSensorPrivacyServiceImpl::reloadIdleTimeouts);
         }
     }
 
@@ -254,6 +256,14 @@ public final class SensorPrivacyService extends SystemService {
     public void onUserSwitching(TargetUser from, TargetUser to) {
         mCurrentUser = to.getUserIdentifier();
         mSensorPrivacyServiceImpl.userSwitching(from.getUserIdentifier(), to.getUserIdentifier());
+        mSensorPrivacyServiceImpl.mHandler.post(mSensorPrivacyServiceImpl::reloadIdleTimeouts);
+    }
+
+    @Override
+    public void onUserUnlocked(TargetUser user) {
+        if (user.getUserIdentifier() == mCurrentUser) {
+            mSensorPrivacyServiceImpl.mHandler.post(mSensorPrivacyServiceImpl::retryIdleTimeouts);
+        }
     }
 
     class SensorPrivacyServiceImpl extends ISensorPrivacyManager.Stub implements
@@ -302,6 +312,67 @@ public final class SensorPrivacyService extends SystemService {
             public int hashCode() {
                 return Objects.hash(mTaskId, mUser, mPackageName);
             }
+        }
+
+        private SensorIdleTimeout mCameraIdle;
+        private SensorIdleTimeout mMicIdle;
+
+        private void startIdleTimeouts() {
+            android.app.AlarmManager alarms =
+                    mContext.getSystemService(android.app.AlarmManager.class);
+            if (alarms == null) return;
+            SensorIdleTimeout.Policy policy = new SensorIdleTimeout.Policy() {
+                public int currentUser() {
+                    return mCurrentUser;
+                }
+
+                public boolean allowed(int user, int sensor) {
+                    return supportsSensorToggle(TOGGLE_TYPE_SOFTWARE, sensor)
+                            && mSensorPrivacyStateController.getState(TOGGLE_TYPE_SOFTWARE,
+                                    user, sensor).getState() == DISABLED
+                            && !isToggleSensorPrivacyEnabledInternal(user, TOGGLE_TYPE_HARDWARE, sensor);
+                }
+
+                public boolean inCall() {
+                    return mCallStateHelper.mCallActive || mCallStateHelper.isInEmergencyCall();
+                }
+
+                public void block(int user, int sensor) {
+                    if (user == mCurrentUser && (sensor != MICROPHONE || !inCall())) {
+                        setToggleSensorPrivacy(user, OTHER, sensor, true);
+                    }
+                }
+            };
+            if (supportsSensorToggle(TOGGLE_TYPE_SOFTWARE, CAMERA)) {
+                mCameraIdle = new SensorIdleTimeout(mHandler, alarms, mAppOpsManager,
+                        mContext.getContentResolver(), policy, CAMERA, "valky_camera_idle_minutes",
+                        OP_CAMERA, OP_PHONE_CALL_CAMERA);
+            }
+            if (supportsSensorToggle(TOGGLE_TYPE_SOFTWARE, MICROPHONE)) {
+                mMicIdle = new SensorIdleTimeout(mHandler, alarms, mAppOpsManager,
+                        mContext.getContentResolver(), policy, MICROPHONE, "valky_mic_idle_minutes",
+                        OP_RECORD_AUDIO, OP_PHONE_CALL_MICROPHONE,
+                        OP_RECEIVE_EXPLICIT_USER_INTERACTION_AUDIO,
+                        OP_RECEIVE_AMBIENT_TRIGGER_AUDIO, OP_RECEIVE_SANDBOX_TRIGGER_AUDIO);
+            }
+            if (mCameraIdle == null && mMicIdle == null) return;
+            mContext.registerReceiverAsUser(new BroadcastReceiver() {
+                @Override
+                public void onReceive(Context context, Intent intent) {
+                    retryIdleTimeouts();
+                }
+            }, UserHandle.ALL, new IntentFilter(Intent.ACTION_USER_PRESENT), null, mHandler,
+                    Context.RECEIVER_NOT_EXPORTED);
+        }
+
+        private void reloadIdleTimeouts() {
+            if (mCameraIdle != null) mCameraIdle.reload();
+            if (mMicIdle != null) mMicIdle.reload();
+        }
+
+        private void retryIdleTimeouts() {
+            if (mCameraIdle != null) mCameraIdle.onUnlock();
+            if (mMicIdle != null) mMicIdle.onUnlock();
         }
 
         SensorPrivacyServiceImpl() {
@@ -354,6 +425,14 @@ public final class SensorPrivacyService extends SystemService {
             mSensorPrivacyStateController.setSensorPrivacyListener(
                     mHandler,
                     (toggleType, userId, sensor, state) -> {
+                        if (userId == mCurrentUser) {
+                            if (sensor == CAMERA && mCameraIdle != null) {
+                                mCameraIdle.onToggleChanged();
+                            }
+                            if (sensor == MICROPHONE && mMicIdle != null) {
+                                mMicIdle.onToggleChanged();
+                            }
+                        }
                         mHandler.handleSensorPrivacyChanged(
                                 userId, toggleType, sensor, state.isEnabled());
                         if (com.android.internal.camera.flags.Flags.cameraPrivacyAllowlist()) {
@@ -2043,6 +2122,7 @@ public final class SensorPrivacyService extends SystemService {
         private final OutgoingEmergencyStateCallback mEmergencyStateCallback;
         private final CallStateCallback mCallStateCallback;
 
+        private volatile boolean mCallActive;
         private boolean mIsInEmergencyCall;
         private boolean mMicUnmutedForEmergencyCall;
 
@@ -2077,11 +2157,17 @@ public final class SensorPrivacyService extends SystemService {
                 TelephonyCallback.CallStateListener {
             @Override
             public void onCallStateChanged(int state) {
+                mCallActive = state != TelephonyManager.CALL_STATE_IDLE;
                 if (state == TelephonyManager.CALL_STATE_IDLE) {
                     onCallOver();
                 } else {
                     onCall();
                 }
+                mSensorPrivacyServiceImpl.mHandler.post(() -> {
+                    if (mSensorPrivacyServiceImpl.mMicIdle != null) {
+                        mSensorPrivacyServiceImpl.mMicIdle.onToggleChanged();
+                    }
+                });
             }
         }
 
