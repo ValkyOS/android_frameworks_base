@@ -10621,6 +10621,8 @@
         android:featureFlag="com.android.internal.telephony.flags.message_promotion" />
 
     <!-- Attribution for Geofencing service. -->
+    <attribution android:tag="ValkyBluetoothIdle" android:label="@string/permlab_bluetooth"/>
+
     <attribution android:tag="GeofencingService" android:label="@string/geofencing_service"/>
     <!-- Attribution for Country Detector. -->
     <attribution android:tag="CountryDetector" android:label="@string/country_detector"/>
