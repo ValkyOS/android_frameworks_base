@@ -1596,15 +1596,6 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
                         if (action == ACTION_USER_ADDED) {
                             // Add apps that are allowed by default.
                             addDefaultRestrictBackgroundAllowlistUidsUL(userId);
-                        } else {
-                            synchronized (mUidRulesFirstLock) {
-                                for (int i = 0; i < mUidPolicy.size(); i++) {
-                                    final int uid = mUidPolicy.keyAt(i);
-                                    if (UserHandle.getUserId(uid) == userId) {
-                                        mUidPolicy.delete(uid);
-                                    }
-                                }
-                            }
                         }
                         // Update global restrict for that user
                         synchronized (mNetworkPoliciesSecondLock) {
@@ -3657,18 +3648,35 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
     }
 
     @GuardedBy("mUidRulesFirstLock")
-    private void setUidPolicyUncheckedUL(int uid, int oldPolicy, int policy, boolean persist) {
-        setUidPolicyUncheckedUL(uid, policy, false);
+    private void updateUidVpnRequirementUL(int uid, int oldPolicy, int policy) {
         final boolean wasLockdown = isLockdownPolicy(oldPolicy);
         final boolean isLockdown = isLockdownPolicy(policy);
         if (wasLockdown != isLockdown) {
             try {
                 mConnManager.setRequireVpnForUids(isLockdown, List.of(new Range<>(uid, uid)));
             } catch (RuntimeException e) {
-                Slog.wtf(TAG, "setUidPolicyUncheckedUL: Setting VPN " + (isLockdown ? "required "
+                Slog.wtf(TAG, "updateUidVpnRequirementUL: Setting VPN " + (isLockdown ? "required "
                         : "not required") + " failed for uid " + uid, e);
             }
         }
+    }
+
+    @GuardedBy("mUidRulesFirstLock")
+    private void deleteUidPolicyUL(int uid) {
+        final int previous = mUidPolicy.get(uid, POLICY_NONE);
+        mUidPolicy.delete(uid);
+        updateUidVpnRequirementUL(uid, previous, POLICY_NONE);
+        if (getAllowedTransportsPackedForUidPolicy(previous) != ALL_VALID_TRANSPORTS) {
+            // Queue the reset after pending policy changes. There is no app to notify.
+            mHandler.obtainMessage(MSG_POLICIES_CHANGED, uid, POLICY_NONE, Boolean.FALSE)
+                    .sendToTarget();
+        }
+    }
+
+    @GuardedBy("mUidRulesFirstLock")
+    private void setUidPolicyUncheckedUL(int uid, int oldPolicy, int policy, boolean persist) {
+        setUidPolicyUncheckedUL(uid, policy, false);
+        updateUidVpnRequirementUL(uid, oldPolicy, policy);
 
         final long lastAllowedTransportsPacked = getAllowedTransportsPackedForUidPolicy(oldPolicy);
         final long allowedTransportsPacked = getAllowedTransportsPackedForUidPolicy(policy);
@@ -3782,7 +3790,7 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
 
         if (uids.length > 0) {
             for (int uid : uids) {
-                mUidPolicy.delete(uid);
+                deleteUidPolicyUL(uid);
             }
             changed = true;
         }
@@ -5920,7 +5928,7 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
         }
         mUidState.delete(uid);
         mActivityManagerInternal.onUidBlockedReasonsChanged(uid, BLOCKED_REASON_NONE);
-        mUidPolicy.delete(uid);
+        deleteUidPolicyUL(uid);
         mUidFirewallStandbyRules.delete(uid);
         mBackgroundTransitioningUids.delete(uid);
         mPowerSaveWhitelistExceptIdleAppIds.delete(uid);
