@@ -3661,6 +3661,17 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
         }
     }
 
+    // Keep transport and app notifications on the same ordered policy message.
+    private static final class UidPolicyChange {
+        final boolean notifyApp;
+        final boolean transportsChanged;
+
+        UidPolicyChange(boolean notifyApp, boolean transportsChanged) {
+            this.notifyApp = notifyApp;
+            this.transportsChanged = transportsChanged;
+        }
+    }
+
     @GuardedBy("mUidRulesFirstLock")
     private void deleteUidPolicyUL(int uid) {
         final int previous = mUidPolicy.get(uid, POLICY_NONE);
@@ -3668,7 +3679,8 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
         updateUidVpnRequirementUL(uid, previous, POLICY_NONE);
         if (getAllowedTransportsPackedForUidPolicy(previous) != ALL_VALID_TRANSPORTS) {
             // Queue the reset after pending policy changes. There is no app to notify.
-            mHandler.obtainMessage(MSG_POLICIES_CHANGED, uid, POLICY_NONE, Boolean.FALSE)
+            mHandler.obtainMessage(MSG_POLICIES_CHANGED, uid, POLICY_NONE,
+                    new UidPolicyChange(false /* notifyApp */, true /* transportsChanged */))
                     .sendToTarget();
         }
     }
@@ -3678,14 +3690,8 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
         setUidPolicyUncheckedUL(uid, policy, false);
         updateUidVpnRequirementUL(uid, oldPolicy, policy);
 
-        final long lastAllowedTransportsPacked = getAllowedTransportsPackedForUidPolicy(oldPolicy);
-        final long allowedTransportsPacked = getAllowedTransportsPackedForUidPolicy(policy);
-
-        if (lastAllowedTransportsPacked != allowedTransportsPacked) {
-            dispatchUidsAllowedTransportsUL(new int[] { uid },
-                    new long[] { allowedTransportsPacked });
-        }
-
+        final boolean transportsChanged = getAllowedTransportsPackedForUidPolicy(oldPolicy)
+                != getAllowedTransportsPackedForUidPolicy(policy);
         final boolean notifyApp;
         if (!isUidValidForAllowlistRulesUL(uid)) {
             notifyApp = false;
@@ -3705,7 +3711,8 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
             }
             notifyApp = wasBlocked != isBlocked;
         }
-        mHandler.obtainMessage(MSG_POLICIES_CHANGED, uid, policy, Boolean.valueOf(notifyApp))
+        mHandler.obtainMessage(MSG_POLICIES_CHANGED, uid, policy,
+                new UidPolicyChange(notifyApp, transportsChanged))
                 .sendToTarget();
         if (persist) {
             synchronized (mNetworkPoliciesSecondLock) {
@@ -6483,21 +6490,24 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
                 case MSG_POLICIES_CHANGED: {
                     final int uid = msg.arg1;
                     final int policy = msg.arg2;
-                    final Boolean notifyApp = (Boolean) msg.obj;
-                    // First notify internal listeners...
+                    final UidPolicyChange change = (UidPolicyChange) msg.obj;
+                    final int[] uids = change.transportsChanged ? new int[] { uid } : null;
+                    final long[] transports = change.transportsChanged
+                            ? new long[] { getAllowedTransportsPackedForUidPolicy(policy) } : null;
                     final int length = mListeners.beginBroadcast();
-                    final int[] uids = new int[] { uid };
-                    final long[] allowedTransports =
-                            new long[] { getAllowedTransportsPackedForUidPolicy(policy) };
-                    for (int i = 0; i < length; i++) {
-                        final INetworkPolicyListener listener = mListeners.getBroadcastItem(i);
-                        dispatchUidPoliciesChanged(listener, uid, policy);
-                        dispatchUidsAllowedTransportsChanged(listener, uids, allowedTransports);
+                    try {
+                        for (int i = 0; i < length; i++) {
+                            final INetworkPolicyListener listener = mListeners.getBroadcastItem(i);
+                            dispatchUidPoliciesChanged(listener, uid, policy);
+                            if (change.transportsChanged) {
+                                dispatchUidsAllowedTransportsChanged(listener, uids, transports);
+                            }
+                        }
+                    } finally {
+                        mListeners.finishBroadcast();
                     }
-                    mListeners.finishBroadcast();
-                    // ...then apps listening to ACTION_RESTRICT_BACKGROUND_CHANGED
-                    if (notifyApp.booleanValue()) {
-                        broadcastRestrictBackgroundChanged(uid, notifyApp);
+                    if (change.notifyApp) {
+                        broadcastRestrictBackgroundChanged(uid, change.notifyApp);
                     }
                     return true;
                 }
