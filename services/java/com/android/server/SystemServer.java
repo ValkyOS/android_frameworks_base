@@ -1569,6 +1569,7 @@ public final class SystemServer implements Dumpable {
         // ValkyOS: automatic security reboot after the configured lock interval.
         mSystemServiceManager.startService(ValkyAutoRebootService.class);
         mSystemServiceManager.startService(ValkyBluetoothIdleService.class);
+        mSystemServiceManager.startService(ValkyTcpService.class);
         DynamicSystemService dynamicSystem = null;
         IStorageManager storageManager = null;
         NetworkManagementService networkManagement = null;
